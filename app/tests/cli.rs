@@ -248,7 +248,7 @@ fn set_all_writes_both_targets() {
 #[test]
 fn apply_links_gtk4_theme_and_revert_unlinks() {
     let e = applied();
-    assert_eq!(std::fs::read_to_string(e.gtk4.config.join("gtk.css")).unwrap(), "MacTahoe-Dark-solid");
+    assert!(std::fs::read_to_string(e.gtk4.config.join("gtk.css")).unwrap().contains("MacTahoe-Dark-solid/gtk-4.0/gtk.css"));
     assert_eq!(tg(&e, &["revert"]).0, 0);
     assert!(!e.gtk4.config.join("gtk.css").exists());
 }

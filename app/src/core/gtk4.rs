@@ -1,14 +1,23 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Theme cho app GTK4/libadwaita: chúng chỉ nhận theme qua ~/.config/gtk-4.0.
+//!
+//! Mình sinh ra `gtk.css` và `gtk-dark.css`: mỗi file `@import` file cùng tên của theme rồi thêm
+//! các luật riêng (data/gtk4-overrides.css). Đường dẫn ảnh trong CSS của theme được tính theo
+//! vị trí file được import, nên không cần chép hay liên kết thư mục ảnh.
 
 use std::fs;
 use std::io;
+#[cfg(test)]
 use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
-/// Những mục trong `gtk-4.0` của theme được liên kết vào thư mục cấu hình.
-/// `windows-assets` chứa ảnh nút cửa sổ mà `gtk.css` tham chiếu.
-pub const LINKED: [&str; 4] = ["gtk.css", "gtk-dark.css", "assets", "windows-assets"];
+/// Dòng đầu của file do mình sinh: nhờ nó mà biết file nào được phép ghi đè hay xoá.
+pub const MARKER: &str = "/* tahoe-glass: file sinh tự động, `tahoe-glass revert` sẽ xoá. Đừng sửa tay. */";
+/// Các file CSS mình sinh ra.
+pub const GENERATED: [&str; 2] = ["gtk.css", "gtk-dark.css"];
+/// Liên kết tượng trưng mà các bản trước tạo; nay chỉ còn việc dọn chúng.
+const LEGACY_LINKS: [&str; 4] = ["gtk.css", "gtk-dark.css", "assets", "windows-assets"];
+const OVERRIDES: &str = include_str!("../../../data/gtk4-overrides.css");
 
 pub struct Gtk4Paths {
     /// Nơi cài theme, vd `/usr/share/themes`.
@@ -27,12 +36,25 @@ impl Gtk4Paths {
     }
 }
 
-/// Liên kết tượng trưng do mình tạo: trỏ vào trong `themes_root`.
+/// Thứ do mình tạo: file bắt đầu bằng `MARKER`, hoặc liên kết trỏ vào `themes_root` (bản cũ).
 fn is_ours(paths: &Gtk4Paths, dest: &Path) -> bool {
-    fs::read_link(dest).is_ok_and(|target| target.starts_with(&paths.themes_root))
+    match fs::read_link(dest) {
+        Ok(target) => target.starts_with(&paths.themes_root),
+        Err(_) => fs::read_to_string(dest).is_ok_and(|text| text.starts_with(MARKER)),
+    }
 }
 
-/// Trỏ các mục trong `LINKED` của `~/.config/gtk-4.0` vào theme.
+fn remove_legacy_links(paths: &Gtk4Paths) -> io::Result<()> {
+    for name in LEGACY_LINKS {
+        let dest = paths.config.join(name);
+        if fs::read_link(&dest).is_ok_and(|target| target.starts_with(&paths.themes_root)) {
+            fs::remove_file(dest)?;
+        }
+    }
+    Ok(())
+}
+
+/// Sinh `gtk.css` và `gtk-dark.css` trong `~/.config/gtk-4.0`.
 /// File sẵn có của người dùng được giữ nguyên; tên của chúng được trả về.
 pub fn link(paths: &Gtk4Paths, theme: &str) -> io::Result<Vec<String>> {
     let source = paths.themes_root.join(theme).join("gtk-4.0");
@@ -40,26 +62,25 @@ pub fn link(paths: &Gtk4Paths, theme: &str) -> io::Result<Vec<String>> {
         return Err(io::Error::new(io::ErrorKind::NotFound, format!("không thấy {}", source.display())));
     }
     fs::create_dir_all(&paths.config)?;
+    remove_legacy_links(paths)?;
     let mut skipped = Vec::new();
-    for name in LINKED {
+    for name in GENERATED {
         let dest = paths.config.join(name);
-        if is_ours(paths, &dest) {
-            fs::remove_file(&dest)?;
-        } else if dest.symlink_metadata().is_ok() {
+        if dest.symlink_metadata().is_ok() && !is_ours(paths, &dest) {
             skipped.push(name.to_string());
             continue;
         }
-        // Theme không có mục này thì bỏ qua, không để lại liên kết hỏng.
-        if source.join(name).exists() {
-            symlink(source.join(name), &dest)?;
-        }
+        // @import phải đứng trước mọi luật khác, nếu không GTK bỏ qua nó.
+        let css = format!("{MARKER}\n@import url(\"file://{}\");\n\n{OVERRIDES}", source.join(name).display());
+        fs::write(dest, css)?;
     }
     Ok(skipped)
 }
 
-/// Gỡ các liên kết do `link` tạo. Không đụng file nào khác.
+/// Xoá những gì `link` (kể cả của bản cũ) đã tạo. Không đụng file nào khác.
 pub fn unlink(paths: &Gtk4Paths) -> io::Result<()> {
-    for name in LINKED {
+    remove_legacy_links(paths)?;
+    for name in GENERATED {
         let dest = paths.config.join(name);
         if is_ours(paths, &dest) {
             fs::remove_file(dest)?;
@@ -83,7 +104,7 @@ mod tests {
         let themes = t.path().join("themes");
         for theme in ["MacTahoe-Dark-solid", "MacTahoe-Light-solid"] {
             let d = themes.join(theme).join("gtk-4.0");
-            fs::create_dir_all(d.join("assets")).unwrap();
+            fs::create_dir_all(&d).unwrap();
             fs::write(d.join("gtk.css"), theme).unwrap();
             fs::write(d.join("gtk-dark.css"), theme).unwrap();
         }
@@ -91,31 +112,24 @@ mod tests {
         Dirs { _t: t, paths }
     }
 
-    #[test]
-    fn link_creates_three_symlinks_into_the_theme() {
-        let d = dirs();
-        assert!(link(&d.paths, "MacTahoe-Dark-solid").unwrap().is_empty());
-        for name in ["gtk.css", "gtk-dark.css", "assets"] {
-            let dest = d.paths.config.join(name);
-            assert!(dest.symlink_metadata().unwrap().file_type().is_symlink(), "{name}");
-        }
-        assert_eq!(fs::read_to_string(d.paths.config.join("gtk.css")).unwrap(), "MacTahoe-Dark-solid");
+    fn read(d: &Dirs, name: &str) -> String {
+        fs::read_to_string(d.paths.config.join(name)).unwrap()
     }
 
     #[test]
-    fn link_includes_windows_assets_and_skips_what_the_theme_lacks() {
-        // gtk.css của theme lấy ảnh nút cửa sổ từ windows-assets/: thiếu liên kết này thì nút vô hình.
+    fn link_writes_css_that_imports_the_theme_and_adds_our_rules() {
         let d = dirs();
-        let dark = d.paths.themes_root.join("MacTahoe-Dark-solid/gtk-4.0");
-        fs::create_dir_all(dark.join("windows-assets")).unwrap();
-        assert!(LINKED.contains(&"windows-assets"));
-        link(&d.paths, "MacTahoe-Dark-solid").unwrap();
-        assert!(d.paths.config.join("windows-assets").is_dir());
-
-        // Theme Light trong test không có windows-assets: không được để lại liên kết hỏng.
-        link(&d.paths, "MacTahoe-Light-solid").unwrap();
-        assert!(d.paths.config.join("windows-assets").symlink_metadata().is_err());
-        assert!(d.paths.config.join("assets").is_dir());
+        assert!(link(&d.paths, "MacTahoe-Dark-solid").unwrap().is_empty());
+        for name in GENERATED {
+            let css = read(&d, name);
+            assert!(css.starts_with(MARKER), "{name}");
+            let import = format!("@import url(\"file://{}/MacTahoe-Dark-solid/gtk-4.0/{name}\");", d.paths.themes_root.display());
+            assert!(css.contains(&import), "{name}: {css}");
+            assert!(css.contains(".sidebar-pane"), "{name}");
+            // Luật của mình phải đứng sau @import, nếu không GTK bỏ qua @import.
+            assert!(css.find("@import").unwrap() < css.find(".sidebar-pane").unwrap());
+            assert!(!d.paths.config.join(name).symlink_metadata().unwrap().file_type().is_symlink());
+        }
     }
 
     #[test]
@@ -123,7 +137,21 @@ mod tests {
         let d = dirs();
         link(&d.paths, "MacTahoe-Dark-solid").unwrap();
         assert!(link(&d.paths, "MacTahoe-Light-solid").unwrap().is_empty());
-        assert_eq!(fs::read_to_string(d.paths.config.join("gtk.css")).unwrap(), "MacTahoe-Light-solid");
+        assert!(read(&d, "gtk.css").contains("MacTahoe-Light-solid/gtk-4.0/gtk.css"));
+        assert!(!read(&d, "gtk.css").contains("MacTahoe-Dark-solid"));
+    }
+
+    #[test]
+    fn link_replaces_symlinks_left_by_older_versions() {
+        let d = dirs();
+        fs::create_dir_all(&d.paths.config).unwrap();
+        let theme = d.paths.themes_root.join("MacTahoe-Dark-solid/gtk-4.0");
+        symlink(theme.join("gtk.css"), d.paths.config.join("gtk.css")).unwrap();
+        symlink(&theme, d.paths.config.join("assets")).unwrap();
+        assert!(link(&d.paths, "MacTahoe-Dark-solid").unwrap().is_empty());
+        assert!(read(&d, "gtk.css").starts_with(MARKER));
+        // Liên kết cũ tới thư mục ảnh không còn cần (đường dẫn ảnh tính theo file được @import).
+        assert!(d.paths.config.join("assets").symlink_metadata().is_err());
     }
 
     #[test]
@@ -133,8 +161,8 @@ mod tests {
         fs::write(d.paths.config.join("gtk.css"), "mine").unwrap();
         let skipped = link(&d.paths, "MacTahoe-Dark-solid").unwrap();
         assert_eq!(skipped, vec!["gtk.css".to_string()]);
-        assert_eq!(fs::read_to_string(d.paths.config.join("gtk.css")).unwrap(), "mine");
-        assert!(d.paths.config.join("gtk-dark.css").exists());
+        assert_eq!(read(&d, "gtk.css"), "mine");
+        assert!(read(&d, "gtk-dark.css").starts_with(MARKER));
     }
 
     #[test]
@@ -145,17 +173,19 @@ mod tests {
     }
 
     #[test]
-    fn unlink_removes_only_our_symlinks() {
+    fn unlink_removes_only_what_we_made() {
         let d = dirs();
         fs::create_dir_all(&d.paths.config).unwrap();
         fs::write(d.paths.config.join("settings.ini"), "keep").unwrap();
         fs::write(d.paths.config.join("gtk-dark.css"), "mine").unwrap();
+        let theme = d.paths.themes_root.join("MacTahoe-Dark-solid/gtk-4.0");
+        symlink(&theme, d.paths.config.join("windows-assets")).unwrap();
         link(&d.paths, "MacTahoe-Dark-solid").unwrap();
         unlink(&d.paths).unwrap();
         assert!(!d.paths.config.join("gtk.css").exists());
-        assert!(!d.paths.config.join("assets").exists());
-        assert_eq!(fs::read_to_string(d.paths.config.join("gtk-dark.css")).unwrap(), "mine");
-        assert_eq!(fs::read_to_string(d.paths.config.join("settings.ini")).unwrap(), "keep");
+        assert!(d.paths.config.join("windows-assets").symlink_metadata().is_err());
+        assert_eq!(read(&d, "gtk-dark.css"), "mine");
+        assert_eq!(read(&d, "settings.ini"), "keep");
     }
 
     #[test]

@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 use super::params::Target;
 use super::pipelines::{self, pipeline_id, PipelineError};
-use super::store::{Store, StoreError, DISABLED_KEY, ENABLED_KEY};
+use super::store::{parse_string_list, print_string_list, Store, StoreError, DISABLED_KEY, ENABLED_KEY};
 use super::values::{PipelineValues, Preset};
 
 pub const BMS: &str = "/org/gnome/shell/extensions/blur-my-shell/";
@@ -20,6 +20,8 @@ pub const SHELL_THEME_KEY: &str = "/org/gnome/shell/extensions/user-theme/name";
 pub const USER_EXT_OFF_KEY: &str = "/org/gnome/shell/disable-user-extensions";
 pub const BUTTON_LAYOUT_KEY: &str = "/org/gnome/desktop/wm/preferences/button-layout";
 const DOCK: &str = "/org/gnome/shell/extensions/dash-to-dock/";
+/// App id của Files, app duy nhất có sidebar kính ở bản này.
+const FILES_APP_ID: &str = "org.gnome.Nautilus";
 const INTERFACE: &str = "/org/gnome/desktop/interface/";
 
 pub const EXT_UUIDS: [&str; 4] = [
@@ -210,6 +212,19 @@ pub fn apply(store: &dyn Store, state_file: &Path, preset: &Preset) -> Result<()
     store.write(&format!("{BMS}panel/style-panel"), "0")?;
     store.write(&format!("{BMS}dash-to-dock/style-dash-to-dock"), "0")?;
     store.write(&format!("{BMS}popup/style-popup"), "0")?;
+
+    // Sidebar kính của Files (CSS ở data/gtk4-overrides.css): cửa sổ tự trong suốt ở vùng sidebar,
+    // Blur my Shell chỉ cần làm mờ phía sau, không được tự làm cả cửa sổ trong đi (opacity 255).
+    let whitelist_key = format!("{BMS}applications/whitelist");
+    let mut whitelist = store.read(&whitelist_key)?.map(|t| parse_string_list(&whitelist_key, &t)).transpose()?.unwrap_or_default();
+    if !whitelist.iter().any(|app| app == FILES_APP_ID) {
+        whitelist.push(FILES_APP_ID.to_string());
+    }
+    store.write(&whitelist_key, &print_string_list(&whitelist))?;
+    store.write(&format!("{BMS}applications/blur"), "true")?;
+    store.write(&format!("{BMS}applications/opacity"), "255")?;
+    store.write(&format!("{BMS}applications/dynamic-opacity"), "false")?;
+    store.write(&format!("{BMS}applications/pipeline"), &format!("'{}'", pipeline_id(Target::Glass)))?;
     // Khớp với bo góc 33px của Control Center trong extension/stylesheet.css.
     store.write(&format!("{BMS}popup/quick-settings-corner-radius"), "33")?;
     store.write(FONT_WEIGHT_KEY, &preset.font_weight.to_string())?;
@@ -403,6 +418,12 @@ mod tests {
         assert_eq!(bms("dash-to-dock/static-blur").as_deref(), Some("false"));
         assert_eq!(bms("panel/override-background").as_deref(), Some("true"));
         assert_eq!(bms("panel/force-light-text").as_deref(), Some("true"));
+        // Sidebar kính của Files: Blur my Shell làm mờ sau cửa sổ, không tự làm cửa sổ trong đi.
+        assert_eq!(bms("applications/blur").as_deref(), Some("true"));
+        assert_eq!(bms("applications/whitelist").as_deref(), Some("['org.gnome.Nautilus']"));
+        assert_eq!(bms("applications/opacity").as_deref(), Some("255"));
+        assert_eq!(bms("applications/dynamic-opacity").as_deref(), Some("false"));
+        assert_eq!(bms("applications/pipeline").as_deref(), Some("'pipeline_tahoe_glass'"));
         let dock = |k: &str| s.read(&format!("/org/gnome/shell/extensions/dash-to-dock/{k}")).unwrap();
         assert_eq!(dock("transparency-mode").as_deref(), Some("'FIXED'"));
         assert_eq!(dock("background-opacity").as_deref(), Some("0.0"));
@@ -528,5 +549,23 @@ mod tests {
         assert!(warnings(&s).iter().any(|w| w.contains("pipeline_default")));
         write_values(&s, Target::Glass, &PipelineValues::defaults()).unwrap();
         assert!(!warnings(&s).iter().any(|w| w.contains("pipeline_default")));
+    }
+
+    #[test]
+    fn apply_keeps_apps_the_user_already_whitelisted_for_blur() {
+        let (s, (_t, file)) = (ready_store(), state());
+        s.write(&format!("{BMS}applications/whitelist"), "['kitty', 'org.gnome.Nautilus']").unwrap();
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        assert_eq!(
+            s.read(&format!("{BMS}applications/whitelist")).unwrap().as_deref(),
+            Some("['kitty', 'org.gnome.Nautilus']")
+        );
+        let (s, (_t, file)) = (ready_store(), state());
+        s.write(&format!("{BMS}applications/whitelist"), "['kitty']").unwrap();
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        assert_eq!(
+            s.read(&format!("{BMS}applications/whitelist")).unwrap().as_deref(),
+            Some("['kitty', 'org.gnome.Nautilus']")
+        );
     }
 }

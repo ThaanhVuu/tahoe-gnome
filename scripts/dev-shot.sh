@@ -29,7 +29,7 @@ mkdir -p "$ext/tahoe-glass@thanhvu.dev"
 cp "$repo"/extension/* "$ext/tahoe-glass@thanhvu.dev/"
 ln -s "$repo/app/target/debug/tahoe-glass" "$work/bin/tahoe-glass"
 
-export XDG_CONFIG_HOME="$work/cfg" XDG_DATA_HOME="$work/data"
+export XDG_CONFIG_HOME="$work/cfg" XDG_DATA_HOME="$work/data" XDG_STATE_HOME="$work/state"
 export XDG_DATA_DIRS=/usr/local/share:/usr/share
 export PATH="$work/bin:$PATH"
 export OUT="$out" WORK="$work"
@@ -51,12 +51,15 @@ dbus-run-session -- bash -c '
     sleep 0.5
   done
   sleep 3
-  if [ -n "$APP" ]; then WAYLAND_DISPLAY=wl-tahoe-dev GDK_BACKEND=wayland bash -c "$APP" >/dev/null 2>&1 & sleep 3; fi
+  app=""
+  if [ -n "$APP" ]; then WAYLAND_DISPLAY=wl-tahoe-dev GDK_BACKEND=wayland setsid bash -c "$APP" >/dev/null 2>&1 & app=$!; sleep 3; fi
   if [ -n "$JS" ]; then call org.gnome.Shell /org/gnome/Shell org.gnome.Shell.Eval "$JS" >/dev/null; fi
   sleep "$WAIT"
   call org.gnome.Shell.Screenshot /org/gnome/Shell/Screenshot org.gnome.Shell.Screenshot.Screenshot false false "$OUT" >/dev/null
-  grep -E "JS ERROR|Blur my Shell" "$WORK/shell.log" | sort | uniq -c | head -10 >&2 || true
+  grep -E "JS ERROR|Blur my Shell" "$WORK/shell.log" || true
+  if [ -n "$app" ]; then kill -- -"$app" 2>/dev/null || true; fi
   kill "$shell"; wait "$shell" 2>/dev/null || true
-' 2>&1 | grep -E "JS ERROR|Blur my Shell|^Lỗi" || true
+' >"$work/session.log" 2>&1 </dev/null || true
+grep -E "JS ERROR|Blur my Shell" "$work/session.log" | sort | uniq -c | head -10 || true
 
 [ -s "$out" ] && echo "ảnh: $out" || { echo "không chụp được" >&2; exit 1; }

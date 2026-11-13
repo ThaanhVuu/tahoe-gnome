@@ -23,6 +23,15 @@ pub enum StoreError {
     BadValue(String, String),
 }
 
+/// Đọc một danh sách chuỗi GVariant (`as`), vd `['a', 'b']`.
+pub fn parse_string_list(key: &str, text: &str) -> Result<Vec<String>, StoreError> {
+    parse_list(key, Some(text.to_string()))
+}
+
+pub fn print_string_list(list: &[String]) -> String {
+    print_list(list)
+}
+
 fn parse_list(key: &str, text: Option<String>) -> Result<Vec<String>, StoreError> {
     let Some(text) = text else { return Ok(Vec::new()) };
     let ty = VariantTy::new("as").expect("valid type");
