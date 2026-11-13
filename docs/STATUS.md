@@ -6,7 +6,7 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 
 **Giai đoạn:** đang triển khai kế hoạch 0.1 (thực thi trong một phiên, không dùng agent phụ).
 **Kế hoạch:** `docs/superpowers/plans/2026-11-13-tahoe-glass-0.1.md` (10 task, đánh dấu tiến độ bằng ô `- [ ]` trong file đó).
-**Đang làm:** Task 5 (store).
+**Đang làm:** Task 6 (apply và revert).
 **Việc kế tiếp:** Task 3.
 **Sổ tiến độ máy đọc:** `.superpowers/sdd/2026-11-13-tahoe-glass-0.1/progress.md` (không vào git).
 
@@ -41,6 +41,7 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 - [x] Task 2: bảng tham số `app/src/core/params.rs` (19 tham số, 8 test).
 - [x] Task 3: `values.rs`, `preset.rs`, `data/presets/default.json` (14 test).
 - [x] Task 4: `pipelines.rs` đọc/ghi GVariant `a{sa{sv}}` (11 test).
+- [x] Task 5: `store.rs` với `Store`, `FakeStore`, `DconfStore` (7 test + 1 test dconf thật).
 
 ## Chưa làm
 
@@ -76,3 +77,4 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 - 2026-11-13: Task 2: bảng tham số `app/src/core/params.rs` (19 tham số, 8 test).
 - 2026-11-13: Task 3: `values.rs`, `preset.rs`, `data/presets/default.json` (14 test).
 - 2026-11-13: Task 4: `pipelines.rs` đọc/ghi GVariant `a{sa{sv}}` (11 test).
+- 2026-11-13: Task 5: `store.rs` với `Store`, `FakeStore`, `DconfStore` (7 test + 1 test dconf thật).
