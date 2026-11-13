@@ -87,6 +87,8 @@ Mỗi file trong `core/` có test ở cuối file, trong `mod tests`.
 | `data/presets/default.json` | Bộ số ban đầu |
 | `data/*.gschema.xml` | Hai khoá của extension |
 | `PKGBUILD` | Công thức đóng gói |
+| `scripts/dev-shot.sh` | Chụp ảnh giao diện trong một GNOME Shell thử chạy ẩn (xem mục "Nhìn kết quả") |
+| `scripts/devshell/eyes@tahoe.dev/` | Extension chỉ dùng cho shell thử; không đóng gói |
 | `scripts/build-package.sh` | Build ra `dist/tahoe-glass-<phiên bản>.pkg.tar.zst` |
 
 ## Hai vùng: `glass` và `bar`
@@ -112,6 +114,18 @@ Sửa trong `app/` thì `cargo run` là thấy ngay. Sửa trong `extension/` ho
 git commit -am "..."              # script chỉ đóng gói những gì đã commit
 ./scripts/build-package.sh        # in ra lệnh cài ở cuối
 ```
+
+## Nhìn kết quả mà không cần cài hay đăng nhập lại
+
+```bash
+scripts/dev-shot.sh dist/shots/a.png                                  # Control Center đang mở
+PRE='tahoe-glass preset load classic' scripts/dev-shot.sh dist/shots/b.png
+APP=nautilus JS= scripts/dev-shot.sh dist/shots/c.png                 # một app, không mở Control Center
+```
+
+Script chạy một GNOME Shell thứ hai, ẩn, với bản sao cấu hình trong thư mục tạm. Nó dùng
+`extension/` và `app/target/debug/tahoe-glass` của kho (không phải bản đã cài), nên sửa CSS hay
+code xong là chụp được ngay. Phiên thật không bị đụng tới.
 
 ## Phiên bản
 

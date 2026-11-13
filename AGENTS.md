@@ -29,6 +29,7 @@ Shell nhỏ chỉ chứa CSS. Kính do Blur my Shell (≥ 78) vẽ; dự án nà
 | `data/` | Schema GSettings, `.desktop`, icon, preset có sẵn |
 | `PKGBUILD` | Gói `tahoe-glass-git` |
 | `scripts/build-package.sh` | Build gói ra `dist/` (không vào git) |
+| `scripts/dev-shot.sh` | Chụp ảnh giao diện trong shell thử chạy ẩn |
 | `docs/` | Thiết kế, tiến độ, lộ trình |
 | `reference/` | **Không nằm trong git.** Bản chép bộ cũ để tham khảo (xem dưới) |
 
@@ -88,6 +89,10 @@ Khi thêm, đổi tên hoặc chuyển file, cập nhật `docs/CODEMAP.md` tron
   Cần giá trị hiệu dụng thì hỏi `gsettings`/`gio::Settings`.
 - **App là một tiến trình duy nhất (GApplication).** Cài bản mới mà cửa sổ cũ còn mở thì vẫn là
   bản cũ; phải thoát hẳn.
+- **Độ sáng và độ rực màu của Blur my Shell không tuyến tính:** giá trị lưu `x` thành hệ số
+  `3*(1/(1-(x/2)^2)-1)`. `core/pipelines.rs` quy đổi (`to_bms`/`from_bms`) để số trong app là hệ số thật.
+- **Muốn NHÌN giao diện:** chạy `scripts/dev-shot.sh out.png` rồi đọc file ảnh. Đừng đoán qua
+  mô tả; gần như mọi lỗi của phiên đầu đến từ việc sửa mà không nhìn.
 - **Fish shell hiểu `( )` là lệnh.** Giá trị màu phải đặt trong nháy.
 - **Khi GNOME Shell crash, GNOME tự đặt `disable-user-extensions = true`.**
   Triệu chứng: mọi chỉnh sửa "mất hiệu lực". Kiểm tra khoá này trước tiên.

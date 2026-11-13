@@ -1,0 +1,6 @@
+{
+  "uuid": "eyes@tahoe.dev",
+  "name": "Eyes (dev only)",
+  "description": "Turns on unsafe mode inside the throwaway test shell started by scripts/dev-shot.sh, so it can be scripted and screenshotted. Never installed by the package.",
+  "shell-version": ["50", "51"]
+}
