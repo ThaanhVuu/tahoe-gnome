@@ -6,8 +6,8 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 
 **Giai đoạn:** đang triển khai kế hoạch 0.1 (thực thi trong một phiên, không dùng agent phụ).
 **Kế hoạch:** `docs/superpowers/plans/2026-11-13-tahoe-glass-0.1.md` (10 task, đánh dấu tiến độ bằng ô `- [ ]` trong file đó).
-**Đang làm:** chờ người dùng cài lại gói `r13` (ô nhập số, bỏ pill trên bar) và xem kết quả.
-**Việc kế tiếp:** (1) xử lý Dash to Dock báo ERROR trên GNOME 51; (2) kiểm Task 9 bước 2 và Task 10 bước 4 (`revert`) trên máy thật; (3) rà soát toàn nhánh.
+**Đang làm:** chờ người dùng xem kết quả bản r22 (cỡ gọn, nút Áp dụng, xoá preset, default mới).
+**Việc kế tiếp:** (1) chỉnh theo phản hồi về bản r22; (2) kiểm `revert` trên máy thật; (3) nâng yêu cầu Dash to Dock trong `PKGBUILD` lên >= 110; (4) rà soát toàn nhánh.
 **Sổ tiến độ máy đọc:** `.superpowers/sdd/2026-11-13-tahoe-glass-0.1/progress.md` (không vào git).
 
 ## Trạng thái máy
@@ -50,7 +50,7 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 
 ## Chưa làm
 
-- [ ] **Dash to Dock 106 ở trạng thái ERROR trên GNOME 51** (rủi ro 2 đã thành thật). Dock không hiện. Cần chọn: đổi sang bản `-git`, hoặc cho dock thành tuỳ chọn trong `apply`.
+- [ ] `PKGBUILD`: yêu cầu Dash to Dock >= 110 (bản 106 của kho CachyOS lỗi trên GNOME 51).
 
 - [ ] Người dùng cài gói, đăng nhập lại (cần mật khẩu sudo).
 - [ ] Kiểm khi chạy thật: Task 8 bước 2-3, Task 9 bước 2, Task 10 bước 4.
@@ -99,3 +99,4 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 - 2026-11-13: Control Center và bar to quá mức vì gói AUR `mactahoe-gtk-theme` dựng theme ở cỡ rộng (đệm x1.5, bar 46px). Thêm khối "Kích thước gọn" (35 luật, sinh bằng cách so với bản theme cũ) vào `extension/stylesheet.css`; `apply` đặt thêm `popup/quick-settings-corner-radius = 33` cho khớp.
 - 2026-11-13: theo yêu cầu người dùng, cửa sổ không còn ghi ngay khi kéo. Thay đổi chỉ giữ trên màn hình; nút "Áp dụng" (chỉ bấm được khi có thay đổi) mới ghi hai pipeline và độ đậm chữ bằng `apply::write_preset`. Nạp preset từ menu vẫn ghi ngay.
 - 2026-11-13: thêm xoá preset: `preset::delete`/`list_user` (chỉ preset người dùng, preset có sẵn báo lỗi), lệnh `tahoe-glass preset delete`, menu con "Xoá preset đã lưu" có hộp xác nhận. Làm lại `data/presets/default.json` theo yêu cầu "kính thật trong, viền mạnh hơn Tahoe": glass blur 0.5, reach 44, rgb_fringing 0.45, gloss 0.75, edge_glow 0.45; bar blur 1.5. 74 test qua.
+- 2026-11-13: người dùng cài r22 và `gnome-shell-extension-dash-to-dock-git` 110. Sau khi tắt/bật lại extension: tahoe-glass, Blur my Shell, Dash to Dock đều ACTIVE, 0 JS ERROR. Đặt tay `popup/quick-settings-corner-radius = 33` (apply mới sẽ tự đặt).
