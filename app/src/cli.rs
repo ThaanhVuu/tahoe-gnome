@@ -51,6 +51,8 @@ pub enum PresetCommand {
     List,
     Load { name: String },
     Save { name: String },
+    /// Xoá một preset đã lưu (không xoá được preset có sẵn)
+    Delete { name: String },
 }
 
 pub const WEIGHT_NAMES: [(&str, u16); 9] = [
@@ -171,6 +173,10 @@ fn execute(
                 let preset = preset::load(dirs, &name)?;
                 apply::write_preset(store, &preset)?;
                 writeln!(out, "đã nạp preset '{name}'")?;
+            }
+            PresetCommand::Delete { name } => {
+                preset::delete(dirs, &name)?;
+                writeln!(out, "đã xoá preset '{name}'")?;
             }
             PresetCommand::Save { name } => {
                 let preset = Preset {

@@ -29,6 +29,8 @@ struct Ui {
     weight: adw::ComboRow,
     /// Phần "Nạp preset" của menu; dựng lại mỗi khi danh sách preset đổi.
     presets_menu: gio::Menu,
+    /// Menu con "Xoá preset đã lưu": chỉ preset của người dùng.
+    delete_menu: gio::Menu,
     /// Chỉ hiện khi giao diện chưa được bật.
     enable_button: gtk::Button,
     /// Ghi các thay đổi đang chờ; chỉ hiện khi giao diện đã bật, chỉ bấm được khi có thay đổi.
@@ -149,6 +151,19 @@ impl Ui {
             item.set_action_and_target_value(Some("win.load-preset"), Some(&name.to_variant()));
             self.presets_menu.append_item(&item);
         }
+        self.delete_menu.remove_all();
+        for name in preset::list_user(&self.dirs) {
+            let item = gio::MenuItem::new(Some(&name), None);
+            item.set_action_and_target_value(Some("win.delete-preset"), Some(&name.to_variant()));
+            self.delete_menu.append_item(&item);
+        }
+    }
+
+    fn delete_preset(&self, name: &str) {
+        if self.report(preset::delete(&self.dirs, name)).is_some() {
+            self.toast(&format!("Đã xoá preset \"{name}\""));
+        }
+        self.rebuild_presets();
     }
 
     /// Bật giao diện lần đầu (lưu trạng thái cũ để hoàn tác), dùng một preset làm bộ số ban đầu.
@@ -273,6 +288,28 @@ fn ask_preset_name(ui: &Rc<Ui>) {
     dialog.present(Some(&ui.window));
 }
 
+/// Hỏi lại trước khi xoá: xoá preset không khôi phục được.
+fn confirm_delete(ui: &Rc<Ui>, name: &str) {
+    let dialog = adw::AlertDialog::builder()
+        .heading(format!("Xoá preset \"{name}\"?"))
+        .body("Preset sẽ bị xoá hẳn và không khôi phục lại được. Giao diện đang dùng không đổi.")
+        .build();
+    dialog.add_responses(&[("cancel", "Huỷ"), ("delete", "Xoá")]);
+    dialog.set_default_response(Some("cancel"));
+    dialog.set_close_response("cancel");
+    dialog.set_response_appearance("delete", adw::ResponseAppearance::Destructive);
+    let weak = Rc::downgrade(ui);
+    let name = name.to_string();
+    dialog.connect_response(None, move |_, response| {
+        if response == "delete" {
+            if let Some(ui) = weak.upgrade() {
+                ui.delete_preset(&name);
+            }
+        }
+    });
+    dialog.present(Some(&ui.window));
+}
+
 fn build(app: &adw::Application) {
     let window = adw::ApplicationWindow::builder()
         .application(app)
@@ -298,6 +335,7 @@ fn build(app: &adw::Application) {
         colors: RefCell::new(Vec::new()),
         weight: weight.clone(),
         presets_menu: gio::Menu::new(),
+        delete_menu: gio::Menu::new(),
         enable_button: gtk::Button::builder().label("Bật giao diện").css_classes(["suggested-action"]).build(),
         commit_button: gtk::Button::builder().label("Áp dụng").css_classes(["suggested-action"]).build(),
         hint: gtk::Label::builder().label("Có thay đổi chưa áp dụng").css_classes(["dim-label", "caption"]).build(),
@@ -360,6 +398,14 @@ fn build(app: &adw::Application) {
             ask_preset_name(&ui);
         }
     });
+    let delete_action = gio::SimpleAction::new("delete-preset", Some(glib::VariantTy::STRING));
+    let weak = Rc::downgrade(&ui);
+    delete_action.connect_activate(move |_, name| {
+        if let (Some(ui), Some(name)) = (weak.upgrade(), name.and_then(|n| n.str())) {
+            confirm_delete(&ui, name);
+        }
+    });
+    window.add_action(&delete_action);
     window.add_action(&enable_action);
     window.add_action(&commit_action);
     window.add_action(&load_action);
@@ -370,6 +416,7 @@ fn build(app: &adw::Application) {
     menu.append_section(Some("Nạp preset"), &ui.presets_menu);
     let other = gio::Menu::new();
     other.append(Some("Lưu bộ số hiện tại thành preset…"), Some("win.save-preset"));
+    other.append_submenu(Some("Xoá preset đã lưu"), &ui.delete_menu);
     other.append(Some("Tắt giao diện (hoàn tác)"), Some("win.revert"));
     menu.append_section(None, &other);
 

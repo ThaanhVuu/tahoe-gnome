@@ -38,6 +38,8 @@ pub enum PresetError {
     Parse(String),
     #[error("Preset có giá trị sai: {0}")]
     Param(#[from] ParamError),
+    #[error("'{0}' là preset có sẵn, không xoá được")]
+    BuiltIn(String),
     #[error("Không đọc/ghi được preset: {0}")]
     Io(#[from] std::io::Error),
 }
@@ -79,19 +81,43 @@ pub fn save(dirs: &PresetDirs, name: &str, preset: &Preset) -> Result<PathBuf, P
     Ok(path)
 }
 
-pub fn list(dirs: &PresetDirs) -> Vec<String> {
+fn names_in(dir: &std::path::Path) -> BTreeSet<String> {
     let mut names = BTreeSet::new();
-    for dir in [&dirs.builtin, &dirs.user] {
-        let Ok(entries) = fs::read_dir(dir) else { continue };
-        for entry in entries.flatten() {
-            let path = entry.path();
-            if path.extension().is_some_and(|e| e == "json") {
-                if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
-                    names.insert(stem.to_string());
-                }
+    let Ok(entries) = fs::read_dir(dir) else { return names };
+    for entry in entries.flatten() {
+        let path = entry.path();
+        if path.extension().is_some_and(|e| e == "json") {
+            if let Some(stem) = path.file_stem().and_then(|s| s.to_str()) {
+                names.insert(stem.to_string());
             }
         }
     }
+    names
+}
+
+/// Preset do người dùng lưu (những cái xoá được).
+pub fn list_user(dirs: &PresetDirs) -> Vec<String> {
+    names_in(&dirs.user).into_iter().collect()
+}
+
+/// Chỉ xoá preset của người dùng; preset có sẵn không đụng tới.
+pub fn delete(dirs: &PresetDirs, name: &str) -> Result<(), PresetError> {
+    check_name(name)?;
+    let file = format!("{name}.json");
+    let path = dirs.user.join(&file);
+    if path.is_file() {
+        fs::remove_file(path)?;
+        Ok(())
+    } else if dirs.builtin.join(&file).is_file() {
+        Err(PresetError::BuiltIn(name.to_string()))
+    } else {
+        Err(PresetError::NotFound(name.to_string()))
+    }
+}
+
+pub fn list(dirs: &PresetDirs) -> Vec<String> {
+    let mut names = names_in(&dirs.builtin);
+    names.extend(names_in(&dirs.user));
     names.into_iter().collect()
 }
 
@@ -116,10 +142,12 @@ mod tests {
     #[test]
     fn default_preset_file_loads_and_matches_table() {
         let p = load(&shipped(), "default").unwrap();
-        assert_eq!(p.glass.get("reach"), 36.0);
+        assert_eq!(p.glass.get("reach"), 44.0);
         assert_eq!(p.glass.get("brightness"), 0.95);
-        assert_eq!(p.bar.get("blur_radius"), 2.0);
-        assert_eq!(p.bar.get("saturation"), 1.1);
+        assert_eq!(p.bar.get("blur_radius"), 1.5);
+        assert_eq!(p.bar.get("saturation"), 1.15);
+        assert_eq!(p.glass.get("rgb_fringing"), 0.45);
+        assert_eq!(p.glass.get("blur_radius"), 0.5);
         assert_eq!(p.glass.tint_color, [0.12, 0.12, 0.15, 1.0]);
         assert_eq!(p.font_weight, 600);
     }
@@ -204,5 +232,36 @@ mod tests {
         save(&d, "a", &p).unwrap();
         save(&d, "b", &p).unwrap();
         assert_eq!(list(&d), vec!["a".to_string(), "b".to_string()]);
+    }
+
+    #[test]
+    fn delete_removes_user_preset_only() {
+        let (_t, d) = dirs();
+        let p = Preset::defaults();
+        fs::write(d.builtin.join("stock.json"), serde_json::to_string(&p).unwrap()).unwrap();
+        save(&d, "mine", &p).unwrap();
+        assert_eq!(list_user(&d), vec!["mine".to_string()]);
+
+        delete(&d, "mine").unwrap();
+        assert!(list_user(&d).is_empty());
+        assert_eq!(list(&d), vec!["stock".to_string()]);
+
+        assert!(matches!(delete(&d, "stock"), Err(PresetError::BuiltIn(_))));
+        assert!(d.builtin.join("stock.json").exists());
+        assert!(matches!(delete(&d, "nope"), Err(PresetError::NotFound(_))));
+        assert!(matches!(delete(&d, "../x"), Err(PresetError::BadName(_))));
+    }
+
+    #[test]
+    fn delete_user_copy_reveals_builtin_again() {
+        let (_t, d) = dirs();
+        let mut stock = Preset::defaults();
+        stock.font_weight = 400;
+        fs::write(d.builtin.join("x.json"), serde_json::to_string(&stock).unwrap()).unwrap();
+        let mut mine = Preset::defaults();
+        mine.font_weight = 900;
+        save(&d, "x", &mine).unwrap();
+        delete(&d, "x").unwrap();
+        assert_eq!(load(&d, "x").unwrap().font_weight, 400);
     }
 }

@@ -39,6 +39,7 @@ tahoe-glass set bar tint_color "(0.1, 0.1, 0.12, 1)"
 tahoe-glass weight semibold
 tahoe-glass preset save mine
 tahoe-glass preset load mine
+tahoe-glass preset delete mine
 ```
 
 `glass` is popups and Quick Settings; `bar` is the top bar and the dock.

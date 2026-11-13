@@ -39,6 +39,7 @@ extension/stylesheet.css ──► hình dáng Control Center và bar (CSS tĩnh
 | Đổi chữ, bố cục, nút, menu của cửa sổ | `app/src/ui/mod.rs` | hàm `build`, `page`, `param_row` |
 | Đổi việc xảy ra khi bấm "Áp dụng" | `app/src/ui/mod.rs` | hàm `commit` (gọi `apply::write_preset`) |
 | Thêm, đổi lệnh dòng lệnh hoặc câu thông báo | `app/src/cli.rs` | enum `Command`, hàm `execute` |
+| Đổi hộp xác nhận xoá preset | `app/src/ui/mod.rs` | hàm `confirm_delete` |
 | Đổi tên các mức độ đậm chữ | `app/src/cli.rs` | `WEIGHT_NAMES` |
 | Đổi hình dáng ô, thanh trượt trong Control Center | `extension/stylesheet.css` | |
 | Đổi kiểu các mục trên bar (nền, lúc rê chuột) | `extension/stylesheet.css` | khối `#panel .panel-button` ở cuối file |
