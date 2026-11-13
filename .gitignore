@@ -3,3 +3,4 @@ target/
 *.pkg.tar.zst
 pkg/
 src/
+.superpowers/

@@ -106,8 +106,9 @@ tahoe-glass set <glass|bar> <tham_số> <giá_trị>
 tahoe-glass preset <load|save|list> [tên]
 ```
 
-Schema của Blur my Shell nằm trong thư mục extension, không nằm trong thư mục
-schema hệ thống, nên app nạp nó bằng `SettingsSchemaSource::from_directory`.
+App đọc/ghi cấu hình bằng lệnh `dconf` trên đường dẫn dconf (như `lg` cũ) và
+bật/tắt extension bằng lệnh `gnome-extensions`, qua trait `Store`. Không nạp
+schema của gói khác: ít điểm hỏng hơn và test dùng được bản giả trong bộ nhớ.
 
 ### 5.2 Extension `tahoe-glass@thanhvu.dev`
 
@@ -162,6 +163,8 @@ dụng thì báo và không làm gì. Chạy "Áp dụng" lần hai không đư�
   xem `journalctl` không có `JS ERROR`.
 
 ## 7. Điều chưa chắc, người làm phải kiểm tra đầu tiên
+
+> Điểm 1–3 đã kiểm ngày 2026-11-13; kết quả ở `docs/STATUS.md`, mục "Kết quả kiểm chứng".
 
 1. Gói AUR `gnome-shell-extension-blur-my-shell` 78 có effect `refraction`
    giống bản trong `reference/` không. Nếu không, dừng và báo lại.

@@ -4,10 +4,11 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 
 ## Đang ở đâu
 
-**Giai đoạn:** thiết kế đã duyệt (2026-11-13); kế hoạch triển khai đã viết, chờ người dùng duyệt.
+**Giai đoạn:** đang triển khai kế hoạch 0.1 (thực thi trong một phiên, không dùng agent phụ).
 **Kế hoạch:** `docs/superpowers/plans/2026-11-13-tahoe-glass-0.1.md` (10 task, đánh dấu tiến độ bằng ô `- [ ]` trong file đó).
-**Đang làm:** chưa bắt đầu task nào.
-**Việc kế tiếp:** Task 1. Bước đầu cần người dùng chạy `paru` để cài Rust và các phụ thuộc.
+**Đang làm:** Task 2 (bảng tham số).
+**Việc kế tiếp:** Task 3.
+**Sổ tiến độ máy đọc:** `.superpowers/sdd/2026-11-13-tahoe-glass-0.1/progress.md` (không vào git).
 
 ## Trạng thái máy
 
@@ -15,9 +16,18 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
   gỡ ngày 2026-11-13 bằng `~/Desktop/mactahoe-cachyos-fork/uninstall.sh`.
 - Snapshot snapper tạo lúc 10:04 ngày 2026-11-13 cho cả `root` và `home`, mô tả
   "truoc khi go mactahoe".
-- Chưa cài: Rust/cargo, Blur my Shell, Dash to Dock, theme MacTahoe.
+- Đã cài (2026-11-13): rust 1.99.1, Blur my Shell 78, Dash to Dock 106, mactahoe-gtk-theme, mactahoe-icon-theme. Chưa extension nào được bật.
 - Font SF Pro Display đủ độ đậm nằm ở
   `~/Downloads/SF Pro Display/SF Pro Display/SF-Pro-Display/`.
+
+## Kết quả kiểm chứng (Task 1)
+
+- **Effect khúc xạ:** có. `effects/refraction` của gói AUR Blur my Shell 78 giống hệt bản trong `reference/`.
+- **Schema Blur my Shell:** nằm ở `/usr/share/glib-2.0/schemas/`, đường dẫn dconf `/org/gnome/shell/extensions/blur-my-shell/{popup,panel,dash-to-dock}/`. Mỗi mục có khoá `blur`, `pipeline`; `popup` có `style-popup`. Bản này còn có `pipeline-auto-mode`, `pipeline-light`, `pipeline-dark` (dùng được cho chế độ Light sau này).
+- **Theme:** gói AUR chỉ cài bản *solid*. `<GTK_DARK>` = `<SHELL_DARK>` = `MacTahoe-Dark-solid`; `<GTK_LIGHT>` = `<SHELL_LIGHT>` = `MacTahoe-Light-solid`. `<ICON>` = `MacTahoe` (có thêm `MacTahoe-dark`, `MacTahoe-light`).
+- **UUID:** `blur-my-shell@aunetx`, `dash-to-dock@micxgx.gmail.com`, `user-theme@gnome-shell-extensions.gcampax.github.com`.
+- **Rủi ro mới 1:** theme *solid* có nền đặc cho panel/popup, có thể che kính. Kiểm ở Task 8/10; nếu che thì extension của mình phải đặt nền trong suốt bằng CSS.
+- **Rủi ro mới 2:** Dash to Dock 106 chỉ khai báo hỗ trợ GNOME tới 50, máy là 51. Có thể không bật được. Kiểm ở Task 10.
 
 ## Đã xong
 
@@ -26,12 +36,11 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 - [x] Gỡ bộ cũ, lưu tài liệu tham khảo vào `reference/`.
 - [x] Viết bản thiết kế, `AGENTS.md`, lộ trình cách C.
 - [x] Người dùng duyệt thiết kế.
-- [x] Viết kế hoạch triển khai.
+- [x] Viết kế hoạch triển khai; người dùng duyệt, chọn thực thi trong một phiên.
+- [x] Task 1: kiểm chứng phụ thuộc, dựng crate `app/`.
 
 ## Chưa làm
 
-- [ ] Người dùng duyệt kế hoạch triển khai.
-- [ ] Task 1: kiểm tra bốn điểm chưa chắc (thiết kế, mục 7), dựng crate.
 - [ ] `app/core`: params, pipelines, preset, apply (có test).
 - [ ] `extension/`: CSS + extension.js.
 - [ ] `app/ui`: cửa sổ libadwaita.
@@ -60,3 +69,4 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 
 - 2026-11-13: gỡ bộ cũ, tạo kho, viết thiết kế và tài liệu bàn giao.
 - 2026-11-13: thiết kế được duyệt; viết kế hoạch triển khai 10 task.
+- 2026-11-13: Task 1 xong. Crate build được (gtk4 0.11, libadwaita 0.9, glib 0.22).
