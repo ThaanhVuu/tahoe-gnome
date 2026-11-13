@@ -169,13 +169,7 @@ fn execute(
             }
             PresetCommand::Load { name } => {
                 let preset = preset::load(dirs, &name)?;
-                for t in Target::ALL {
-                    apply::read_values(store, t)?;
-                }
-                for t in Target::ALL {
-                    apply::write_values(store, t, preset.values(t))?;
-                }
-                store.write(FONT_WEIGHT_KEY, &preset.font_weight.to_string())?;
+                apply::write_preset(store, &preset)?;
                 writeln!(out, "đã nạp preset '{name}'")?;
             }
             PresetCommand::Save { name } => {

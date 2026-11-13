@@ -30,6 +30,13 @@ struct Ui {
     scales: RefCell<Vec<(Target, &'static ParamSpec, gtk::Adjustment)>>,
     colors: RefCell<Vec<(Target, gtk::ColorDialogButton)>>,
     weight: adw::ComboRow,
+    /// Phần "Nạp preset" của menu; dựng lại mỗi khi danh sách preset đổi.
+    presets_menu: gio::Menu,
+    /// Chỉ hiện khi giao diện chưa được bật.
+    enable_button: gtk::Button,
+    /// Nhắc rằng thay đổi có hiệu lực ngay; chỉ hiện khi giao diện đã bật.
+    hint: gtk::Label,
+    applied: Cell<bool>,
     /// Đang đổ giá trị vào widget: bỏ qua tín hiệu "đã đổi".
     loading: Cell<bool>,
     pending: RefCell<[Option<glib::SourceId>; 2]>,
@@ -96,10 +103,14 @@ impl Ui {
             .map_or(0, |(i, _)| i);
         self.weight.set_selected(nearest as u32);
 
+        self.applied.set(applied);
         self.stack.set_sensitive(applied);
+        self.enable_button.set_visible(!applied);
+        self.hint.set_visible(applied);
+        self.rebuild_presets();
         let mut notes = apply::warnings(&self.store);
         if !applied {
-            notes.insert(0, "Chưa áp dụng giao diện. Bấm \"Áp dụng\" để bắt đầu.".to_string());
+            notes.insert(0, "Giao diện chưa được bật. Bấm \"Bật giao diện\" để bắt đầu.".to_string());
         }
         self.banner.set_title(&notes.join("  "));
         self.banner.set_revealed(!notes.is_empty());
@@ -121,10 +132,32 @@ impl Ui {
         self.pending.borrow_mut()[i] = Some(id);
     }
 
-    fn apply_preset(&self, name: &str) {
+    fn rebuild_presets(&self) {
+        self.presets_menu.remove_all();
+        for name in preset::list(&self.dirs) {
+            let item = gio::MenuItem::new(Some(&name), None);
+            item.set_action_and_target_value(Some("win.load-preset"), Some(&name.to_variant()));
+            self.presets_menu.append_item(&item);
+        }
+    }
+
+    /// Bật giao diện lần đầu (lưu trạng thái cũ để hoàn tác), dùng một preset làm bộ số ban đầu.
+    fn enable(&self, name: &str) {
         let Some(preset) = self.report(preset::load(&self.dirs, name)) else { return };
         if self.report(apply::apply(&self.store, &apply::default_state_file(), &preset)).is_some() {
-            self.toast(&format!("Đã áp dụng preset '{name}'. Đăng xuất rồi đăng nhập lại nếu extension vừa được bật."));
+            self.toast("Đã bật giao diện. Đăng xuất rồi đăng nhập lại nếu extension vừa được bật lần đầu.");
+        }
+        self.refresh();
+    }
+
+    /// Nạp một preset. Giao diện đang bật thì chỉ đổi bộ số; chưa bật thì bật luôn với preset đó.
+    fn load_preset(&self, name: &str) {
+        if !self.applied.get() {
+            return self.enable(name);
+        }
+        let Some(preset) = self.report(preset::load(&self.dirs, name)) else { return };
+        if self.report(apply::write_preset(&self.store, &preset)).is_some() {
+            self.toast(&format!("Đã nạp preset \"{name}\""));
         }
         self.refresh();
     }
@@ -143,8 +176,11 @@ impl Ui {
             bar: values[1].clone(),
             font_weight: WEIGHT_NAMES[self.weight.selected() as usize].1,
         };
-        if let Some(path) = self.report(preset::save(&self.dirs, name, &preset)) {
-            self.toast(&format!("Đã lưu preset vào {}", path.display()));
+        let saved = self.report(preset::save(&self.dirs, name, &preset));
+        drop(values);
+        if saved.is_some() {
+            self.toast(&format!("Đã lưu preset \"{name}\". Nó nằm trong menu, mục \"Nạp preset\"."));
+            self.rebuild_presets();
         }
     }
 }
@@ -259,6 +295,10 @@ fn build(app: &adw::Application) {
         scales: RefCell::new(Vec::new()),
         colors: RefCell::new(Vec::new()),
         weight: weight.clone(),
+        presets_menu: gio::Menu::new(),
+        enable_button: gtk::Button::builder().label("Bật giao diện").css_classes(["suggested-action"]).build(),
+        hint: gtk::Label::builder().label("Thay đổi có hiệu lực ngay").css_classes(["dim-label", "caption"]).build(),
+        applied: Cell::new(false),
         loading: Cell::new(false),
         pending: RefCell::new([None, None]),
     });
@@ -281,12 +321,19 @@ fn build(app: &adw::Application) {
         ui.report(ui.store.write(FONT_WEIGHT_KEY, &value.to_string()));
     });
 
-    // Hành động: áp dụng (theo preset), hoàn tác, lưu preset.
-    let apply_action = gio::SimpleAction::new("apply", Some(glib::VariantTy::STRING));
+    // Hành động: bật giao diện, nạp preset, hoàn tác, lưu preset.
+    let enable_action = gio::SimpleAction::new("enable", None);
     let weak = Rc::downgrade(&ui);
-    apply_action.connect_activate(move |_, name| {
+    enable_action.connect_activate(move |_, _| {
+        if let Some(ui) = weak.upgrade() {
+            ui.enable("default");
+        }
+    });
+    let load_action = gio::SimpleAction::new("load-preset", Some(glib::VariantTy::STRING));
+    let weak = Rc::downgrade(&ui);
+    load_action.connect_activate(move |_, name| {
         if let (Some(ui), Some(name)) = (weak.upgrade(), name.and_then(|n| n.str())) {
-            ui.apply_preset(name);
+            ui.load_preset(name);
         }
     });
     let revert_action = gio::SimpleAction::new("revert", None);
@@ -303,29 +350,23 @@ fn build(app: &adw::Application) {
             ask_preset_name(&ui);
         }
     });
-    window.add_action(&apply_action);
+    window.add_action(&enable_action);
+    window.add_action(&load_action);
     window.add_action(&revert_action);
     window.add_action(&save_action);
 
     let menu = gio::Menu::new();
-    let presets = gio::Menu::new();
-    for name in preset::list(&ui.dirs) {
-        let item = gio::MenuItem::new(Some(&format!("Áp dụng preset \"{name}\"")), None);
-        item.set_action_and_target_value(Some("win.apply"), Some(&name.to_variant()));
-        presets.append_item(&item);
-    }
-    menu.append_section(None, &presets);
+    menu.append_section(Some("Nạp preset"), &ui.presets_menu);
     let other = gio::Menu::new();
-    other.append(Some("Lưu preset…"), Some("win.save-preset"));
-    other.append(Some("Hoàn tác giao diện"), Some("win.revert"));
+    other.append(Some("Lưu bộ số hiện tại thành preset…"), Some("win.save-preset"));
+    other.append(Some("Tắt giao diện (hoàn tác)"), Some("win.revert"));
     menu.append_section(None, &other);
 
-    let apply_button = gtk::Button::builder().label("Áp dụng").css_classes(["suggested-action"]).build();
-    apply_button.set_action_name(Some("win.apply"));
-    apply_button.set_action_target_value(Some(&"default".to_variant()));
+    ui.enable_button.set_action_name(Some("win.enable"));
     let header = adw::HeaderBar::new();
     header.set_title_widget(Some(&adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).build()));
-    header.pack_start(&apply_button);
+    header.pack_start(&ui.enable_button);
+    header.pack_start(&ui.hint);
     header.pack_end(&gtk::MenuButton::builder().icon_name("open-menu-symbolic").menu_model(&menu).build());
 
     let body = gtk::Box::new(gtk::Orientation::Vertical, 0);

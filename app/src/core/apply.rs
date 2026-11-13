@@ -174,6 +174,20 @@ pub fn apply(store: &dyn Store, state_file: &Path, preset: &Preset) -> Result<()
     Ok(())
 }
 
+/// Nạp một preset vào giao diện đang bật: chỉ ghi hai pipeline và độ đậm chữ.
+pub fn write_preset(store: &dyn Store, preset: &Preset) -> Result<(), ApplyError> {
+    let mut all = all_pipelines(store)?;
+    if Target::ALL.into_iter().any(|t| pipelines::read(&all, t).is_none()) {
+        return Err(ApplyError::NotApplied);
+    }
+    for t in Target::ALL {
+        all = pipelines::upsert(&all, t, preset.values(t));
+    }
+    store.write(&format!("{BMS}pipelines"), &pipelines::print(&all))?;
+    store.write(FONT_WEIGHT_KEY, &preset.font_weight.to_string())?;
+    Ok(())
+}
+
 pub fn revert(store: &dyn Store, state_file: &Path) -> Result<(), ApplyError> {
     if !state_file.is_file() {
         return Err(ApplyError::NothingToRevert);
@@ -366,6 +380,31 @@ mod tests {
         s.write(&format!("{BMS}pipelines"), "garbage{").unwrap();
         s.log.borrow_mut().clear();
         assert!(write_values(&s, Target::Bar, &PipelineValues::defaults()).is_err());
+        assert!(s.log.borrow().is_empty());
+    }
+
+    #[test]
+    fn write_preset_sets_both_targets_and_font_weight_only() {
+        let (s, (_t, file)) = (ready_store(), state());
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        let gtk_theme = s.read("/org/gnome/desktop/interface/gtk-theme").unwrap();
+        let mut preset = Preset::defaults();
+        preset.glass.set("reach", 77.0).unwrap();
+        preset.bar.set("gloss", 0.1).unwrap();
+        preset.font_weight = 900;
+        s.log.borrow_mut().clear();
+        write_preset(&s, &preset).unwrap();
+        assert_eq!(read_values(&s, Target::Glass).unwrap().get("reach"), 77.0);
+        assert_eq!(read_values(&s, Target::Bar).unwrap().get("gloss"), 0.1);
+        assert_eq!(s.read(FONT_WEIGHT_KEY).unwrap().as_deref(), Some("900"));
+        assert_eq!(s.read("/org/gnome/desktop/interface/gtk-theme").unwrap(), gtk_theme);
+        assert_eq!(s.log.borrow().len(), 2, "{:?}", s.log.borrow());
+    }
+
+    #[test]
+    fn write_preset_before_apply_is_not_applied_and_writes_nothing() {
+        let s = ready_store();
+        assert!(matches!(write_preset(&s, &Preset::defaults()), Err(ApplyError::NotApplied)));
         assert!(s.log.borrow().is_empty());
     }
 }
