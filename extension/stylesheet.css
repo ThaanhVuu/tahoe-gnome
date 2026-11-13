@@ -106,3 +106,33 @@ StBoxLayout.quick-settings .quick-settings-grid StButton.quick-slider:active {
     min-height: 40px;
 }
 
+
+/* Bar: bỏ nền pill mà theme "solid" vẽ quanh từng mục; chỉ sáng nhẹ khi rê hoặc nhấn */
+#panel .panel-button,
+#panel .panel-button .clock {
+    box-shadow: none !important;
+    background-color: transparent !important;
+}
+
+#panel .panel-button:hover,
+#panel .panel-button:hover .clock {
+    box-shadow: inset 0 0 0 1000px rgba(255, 255, 255, 0.12) !important;
+}
+
+#panel .panel-button:active,
+#panel .panel-button:focus,
+#panel .panel-button:checked,
+#panel .panel-button:active .clock,
+#panel .panel-button:focus .clock,
+#panel .panel-button:checked .clock {
+    box-shadow: inset 0 0 0 1000px rgba(255, 255, 255, 0.2) !important;
+}
+
+/* Đồng hồ: chỉ phần chữ bên trong sáng lên, nút ngoài không vẽ thêm lớp thứ hai */
+#panel .panel-button.clock-display,
+#panel .panel-button.clock-display:hover,
+#panel .panel-button.clock-display:active,
+#panel .panel-button.clock-display:focus,
+#panel .panel-button.clock-display:checked {
+    box-shadow: none !important;
+}

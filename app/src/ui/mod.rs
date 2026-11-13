@@ -27,7 +27,7 @@ struct Ui {
     banner: adw::Banner,
     stack: adw::ViewStack,
     values: RefCell<[PipelineValues; 2]>,
-    scales: RefCell<Vec<(Target, &'static ParamSpec, gtk::Scale)>>,
+    scales: RefCell<Vec<(Target, &'static ParamSpec, gtk::Adjustment)>>,
     colors: RefCell<Vec<(Target, gtk::ColorDialogButton)>>,
     weight: adw::ComboRow,
     /// Đang đổ giá trị vào widget: bỏ qua tín hiệu "đã đổi".
@@ -152,27 +152,33 @@ impl Ui {
 fn param_row(ui: &Rc<Ui>, t: Target, spec: &'static ParamSpec) -> adw::ActionRow {
     let (title, subtitle) = split_desc(spec.desc);
     let row = adw::ActionRow::builder().title(title).subtitle(subtitle).build();
+    // Thanh trượt và ô nhập số dùng chung một Adjustment: kéo hay gõ đều được.
     let step = (spec.max - spec.min) / 200.0;
-    let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, spec.min, spec.max, step);
-    scale.set_digits(2);
-    scale.set_draw_value(true);
-    scale.set_value_pos(gtk::PositionType::Right);
-    scale.set_width_request(260);
+    let adjustment = gtk::Adjustment::new(spec.default, spec.min, spec.max, step, step * 10.0, 0.0);
+    let scale = gtk::Scale::new(gtk::Orientation::Horizontal, Some(&adjustment));
+    scale.set_draw_value(false);
+    scale.set_width_request(220);
     scale.set_valign(gtk::Align::Center);
     scale.set_tooltip_text(Some(spec.name));
+    let entry = gtk::SpinButton::new(Some(&adjustment), step, 2);
+    entry.set_numeric(true);
+    entry.set_width_chars(7);
+    entry.set_valign(gtk::Align::Center);
+    entry.set_tooltip_text(Some(&format!("{} đến {}", spec.min, spec.max)));
     let weak = Rc::downgrade(ui);
-    scale.connect_value_changed(move |scale| {
+    adjustment.connect_value_changed(move |adjustment| {
         let Some(ui) = weak.upgrade() else { return };
         if ui.loading.get() {
             return;
         }
-        let ok = ui.values.borrow_mut()[index(t)].set(spec.name, scale.value()).is_ok();
+        let ok = ui.values.borrow_mut()[index(t)].set(spec.name, adjustment.value()).is_ok();
         if ok {
             ui.schedule_write(t);
         }
     });
     row.add_suffix(&scale);
-    ui.scales.borrow_mut().push((t, spec, scale));
+    row.add_suffix(&entry);
+    ui.scales.borrow_mut().push((t, spec, adjustment));
     row
 }
 
