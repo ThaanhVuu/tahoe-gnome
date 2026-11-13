@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<schemalist>
+  <schema id="org.gnome.shell.extensions.tahoe-glass" path="/org/gnome/shell/extensions/tahoe-glass/">
+    <key name="font-weight" type="i">
+      <range min="100" max="900"/>
+      <default>600</default>
+      <summary>Font weight of shell text (bar, popups, control center)</summary>
+    </key>
+    <key name="text-shadow" type="b">
+      <default>true</default>
+      <summary>Soft shadow behind Control Center text</summary>
+    </key>
+  </schema>
+</schemalist>

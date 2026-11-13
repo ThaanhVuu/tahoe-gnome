@@ -1,0 +1,108 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Tahoe Glass: hình dáng Control Center. Chỉ CSS, không đụng actor của shell.
+   Độ đậm chữ và bóng chữ do extension.js sinh ra theo GSettings. */
+
+.quick-settings {
+  background-color: transparent !important;
+  border-radius: 33px !important;
+}
+.quick-toggle, .quick-toggle-has-menu {
+  background-color: rgba(255, 255, 255, 0.07) !important;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.28),
+    inset 1px 1px 4px rgba(255, 255, 255, 0.6),
+    inset -1px -1px 4px rgba(255, 255, 255, 0.25) !important;
+}
+.quick-toggle:hover, .quick-toggle-has-menu:hover { background-color: rgba(255, 255, 255, 0.16) !important; }
+.quick-toggle:active, .quick-toggle-has-menu:active { background-color: rgba(255, 255, 255, 0.22) !important; }
+/* simple toggle on: accent glass */
+.quick-toggle:checked {
+  background-color: rgba(10, 132, 255, 0.85) !important;
+  color: white;
+}
+/* toggle with menu: tile stays glass, only icon circle turns white (Tahoe) */
+.quick-toggle-has-menu:checked { background-color: rgba(255, 255, 255, 0.10) !important; }
+.quick-toggle-has-menu .quick-toggle,
+.quick-toggle-has-menu .quick-toggle:checked { background: none !important; box-shadow: none !important; }
+.quick-toggle-has-menu .quick-toggle .quick-toggle-icon {
+  background-color: rgba(255, 255, 255, 0.14);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+}
+.quick-toggle-has-menu .quick-toggle:checked .quick-toggle-icon {
+  background-color: white;
+  color: -st-accent-color;
+}
+.quick-settings .icon-button, .quick-settings .button {
+  background-color: rgba(255, 255, 255, 0.10);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.16), inset 1px 1px 3px rgba(255, 255, 255, 0.30);
+}
+
+/* thanh sáng/âm thanh thành thẻ riêng như Tahoe */
+StBoxLayout.quick-settings .quick-settings-grid StButton.quick-slider,
+StBoxLayout.quick-settings .quick-settings-grid StButton.quick-slider:hover,
+StBoxLayout.quick-settings .quick-settings-grid StButton.quick-slider:focus,
+StBoxLayout.quick-settings .quick-settings-grid StButton.quick-slider:active {
+    background-color: rgba(255, 255, 255, 0.18) !important;
+    border-radius: 24px;
+    box-shadow: inset 0 0 4px rgba(255, 255, 255, 0.35) !important;
+    padding: 12px 16px !important;
+    min-height: 40px;
+}
+
+/* không xanh khi bật; chỉ vòng tròn icon trắng (Tahoe) */
+.quick-settings .quick-settings-grid .quick-toggle:checked,
+.quick-settings .quick-settings-grid .quick-toggle:checked:hover,
+.quick-settings .quick-settings-grid .quick-toggle:checked:active {
+    background-color: rgba(255, 255, 255, 0.10) !important;
+    color: #ffffff;
+}
+
+.quick-settings .quick-settings-grid .quick-toggle-has-menu .quick-toggle:checked,
+.quick-settings .quick-settings-grid .quick-toggle-has-menu .quick-toggle:checked:hover,
+.quick-settings .quick-settings-grid .quick-toggle-has-menu .quick-toggle:checked:active {
+    background: none !important;
+}
+
+.quick-settings .quick-settings-grid .quick-toggle-has-menu .quick-toggle-menu-button:checked,
+.quick-settings .quick-settings-grid .quick-toggle-has-menu .quick-toggle-menu-button:checked:hover,
+.quick-settings .quick-settings-grid .quick-toggle-has-menu .quick-toggle-menu-button:checked:active {
+    background-color: rgba(255, 255, 255, 0.14) !important;
+    color: #ffffff;
+}
+
+.quick-settings .quick-settings-grid .quick-toggle:checked .quick-toggle-icon,
+.quick-settings .quick-settings-grid .quick-toggle-has-menu .quick-toggle:checked .quick-toggle-icon {
+    background-color: #ffffff;
+    color: #3a3a3c;
+    border-radius: 9999px;
+    min-width: 40px;
+    min-height: 40px;
+}
+
+/* bỏ lớp nền mờ của nút trong ô có menu (cả lúc tắt) */
+.quick-settings .quick-settings-grid .quick-toggle-has-menu .quick-toggle,
+.quick-settings .quick-settings-grid .quick-toggle-has-menu .quick-toggle:hover,
+.quick-settings .quick-settings-grid .quick-toggle-has-menu .quick-toggle:active,
+.quick-settings .quick-settings-grid .quick-toggle-has-menu .quick-toggle:focus {
+    background: none !important;
+    box-shadow: none !important;
+}
+
+/* căn icon — ô đơn cũng có vòng tròn icon 40px, cùng đệm trái như ô có menu */
+.quick-settings .quick-settings-grid > .quick-toggle {
+    padding: 12px 0 !important;
+}
+
+.quick-settings .quick-settings-grid > .quick-toggle:ltr > StBoxLayout {
+    padding-left: 12px;
+    padding-right: 12px;
+}
+
+.quick-settings .quick-settings-grid .quick-toggle .quick-toggle-icon {
+    background-color: rgba(255, 255, 255, 0.14);
+    box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
+    border-radius: 9999px;
+    min-width: 40px;
+    min-height: 40px;
+}
+

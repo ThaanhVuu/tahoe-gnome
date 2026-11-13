@@ -1,0 +1,8 @@
+{
+  "uuid": "tahoe-glass@thanhvu.dev",
+  "name": "Tahoe Glass",
+  "description": "Control Center styling and font weight for the Tahoe Glass look. Configure with the tahoe-glass app.",
+  "shell-version": ["50", "51"],
+  "settings-schema": "org.gnome.shell.extensions.tahoe-glass",
+  "url": "https://aur.archlinux.org/packages/tahoe-glass-git"
+}
