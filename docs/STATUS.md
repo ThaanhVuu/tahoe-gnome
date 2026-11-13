@@ -6,7 +6,7 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 
 **Giai đoạn:** đang triển khai kế hoạch 0.1 (thực thi trong một phiên, không dùng agent phụ).
 **Kế hoạch:** `docs/superpowers/plans/2026-11-13-tahoe-glass-0.1.md` (10 task, đánh dấu tiến độ bằng ô `- [ ]` trong file đó).
-**Đang làm:** Task 4 (pipeline GVariant).
+**Đang làm:** Task 5 (store).
 **Việc kế tiếp:** Task 3.
 **Sổ tiến độ máy đọc:** `.superpowers/sdd/2026-11-13-tahoe-glass-0.1/progress.md` (không vào git).
 
@@ -40,6 +40,7 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 - [x] Task 1: kiểm chứng phụ thuộc, dựng crate `app/`.
 - [x] Task 2: bảng tham số `app/src/core/params.rs` (19 tham số, 8 test).
 - [x] Task 3: `values.rs`, `preset.rs`, `data/presets/default.json` (14 test).
+- [x] Task 4: `pipelines.rs` đọc/ghi GVariant `a{sa{sv}}` (11 test).
 
 ## Chưa làm
 
@@ -74,3 +75,4 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 - 2026-11-13: Task 1 xong. Crate build được (gtk4 0.11, libadwaita 0.9, glib 0.22).
 - 2026-11-13: Task 2: bảng tham số `app/src/core/params.rs` (19 tham số, 8 test).
 - 2026-11-13: Task 3: `values.rs`, `preset.rs`, `data/presets/default.json` (14 test).
+- 2026-11-13: Task 4: `pipelines.rs` đọc/ghi GVariant `a{sa{sv}}` (11 test).
