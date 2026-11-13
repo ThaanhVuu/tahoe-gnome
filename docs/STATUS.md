@@ -6,7 +6,7 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 
 **Giai đoạn:** đang triển khai kế hoạch 0.1 (thực thi trong một phiên, không dùng agent phụ).
 **Kế hoạch:** `docs/superpowers/plans/2026-11-13-tahoe-glass-0.1.md` (10 task, đánh dấu tiến độ bằng ô `- [ ]` trong file đó).
-**Đang làm:** chờ người dùng xem kết quả bản r22 (cỡ gọn, nút Áp dụng, xoá preset, default mới).
+**Đang làm:** chờ người dùng xem kết quả bản r25 trên màn hình.
 **Việc kế tiếp:** (1) chỉnh theo phản hồi về bản r22; (2) kiểm `revert` trên máy thật; (3) nâng yêu cầu Dash to Dock trong `PKGBUILD` lên >= 110; (4) rà soát toàn nhánh.
 **Sổ tiến độ máy đọc:** `.superpowers/sdd/2026-11-13-tahoe-glass-0.1/progress.md` (không vào git).
 
@@ -101,3 +101,4 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 - 2026-11-13: thêm xoá preset: `preset::delete`/`list_user` (chỉ preset người dùng, preset có sẵn báo lỗi), lệnh `tahoe-glass preset delete`, menu con "Xoá preset đã lưu" có hộp xác nhận. Làm lại `data/presets/default.json` theo yêu cầu "kính thật trong, viền mạnh hơn Tahoe": glass blur 0.5, reach 44, rgb_fringing 0.45, gloss 0.75, edge_glow 0.45; bar blur 1.5. 74 test qua.
 - 2026-11-13: người dùng cài r22 và `gnome-shell-extension-dash-to-dock-git` 110. Sau khi tắt/bật lại extension: tahoe-glass, Blur my Shell, Dash to Dock đều ACTIVE, 0 JS ERROR. Đặt tay `popup/quick-settings-corner-radius = 33` (apply mới sẽ tự đặt).
 - 2026-11-13: sửa loạt lỗi người dùng báo qua ảnh. (1) `apply` chọn nhầm theme Light trên máy Dark vì đọc `color-scheme` bằng dconf, bỏ sót mặc định của CachyOS; nay hỏi `gsettings` qua `Store::prefers_dark`. (2) `apply` đặt nút cửa sổ `close,minimize,maximize:` và cho Dash to Dock bỏ nền (`transparency-mode FIXED`, `background-opacity 0`). (3) module mới `core/gtk4.rs` liên kết `~/.config/gtk-4.0` tới theme, không đụng file sẵn có, `revert` gỡ. (4) CLI `set all`. (5) GUI: tab "Tất cả", icon cho tab, dấu chưa lưu là icon cố định chỗ. (6) CSS menu con trong mờ. 85 test qua.
+- 2026-11-13: người dùng cài r25; extension nạp lại, cả ba ACTIVE, 0 JS ERROR, theme Shell `MacTahoe-Dark-solid`. Đã sửa tay trên máy: theme Dark, button-layout, dock bỏ nền, liên kết gtk-4.0; thêm `button-layout: null` vào `before.json` cũ để `revert` trả đúng. Còn chờ ảnh: pill cụm trạng thái trên bar, chữ bị cắt trong ô, kính của dock.
