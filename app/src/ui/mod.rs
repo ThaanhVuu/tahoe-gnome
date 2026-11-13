@@ -25,8 +25,8 @@ struct Ui {
     banner: adw::Banner,
     stack: adw::ViewStack,
     values: RefCell<[PipelineValues; 2]>,
-    scales: RefCell<Vec<(Target, &'static ParamSpec, gtk::Adjustment)>>,
-    colors: RefCell<Vec<(Target, gtk::ColorDialogButton)>>,
+    scales: RefCell<Vec<(Scope, &'static ParamSpec, gtk::Adjustment)>>,
+    colors: RefCell<Vec<(Scope, gtk::ColorDialogButton)>>,
     weight: adw::ComboRow,
     /// Phần "Nạp preset" của menu; dựng lại mỗi khi danh sách preset đổi.
     presets_menu: gio::Menu,
@@ -36,13 +36,37 @@ struct Ui {
     enable_button: gtk::Button,
     /// Ghi các thay đổi đang chờ; chỉ hiện khi giao diện đã bật, chỉ bấm được khi có thay đổi.
     commit_button: gtk::Button,
-    /// "Có thay đổi chưa áp dụng"; chỉ hiện khi có thay đổi.
-    hint: gtk::Label,
+    /// Dấu "có thay đổi chưa áp dụng": một icon, rê chuột vào thì hiện lời nhắc.
+    hint: gtk::Image,
     /// Có giá trị trên màn hình chưa được ghi.
     dirty: Cell<bool>,
     applied: Cell<bool>,
     /// Đang đổ giá trị vào widget: bỏ qua tín hiệu "đã đổi".
     loading: Cell<bool>,
+}
+
+/// Một trang chỉnh một vùng, hoặc cả hai vùng cùng lúc.
+#[derive(Clone, Copy)]
+enum Scope {
+    One(Target),
+    All,
+}
+
+impl Scope {
+    fn targets(self) -> Vec<Target> {
+        match self {
+            Scope::One(t) => vec![t],
+            Scope::All => Target::ALL.to_vec(),
+        }
+    }
+
+    /// Vùng dùng để hiện giá trị. Trang "Tất cả" hiện giá trị của popup.
+    fn shown(self) -> Target {
+        match self {
+            Scope::One(t) => t,
+            Scope::All => Target::Glass,
+        }
+    }
 }
 
 fn index(t: Target) -> usize {
@@ -81,16 +105,8 @@ impl Ui {
                 slot[i] = v;
             }
         }
-        {
-            let values = self.values.borrow();
-            for (t, spec, scale) in self.scales.borrow().iter() {
-                scale.set_value(values[index(*t)].get(spec.name));
-            }
-            for (t, button) in self.colors.borrow().iter() {
-                let c = values[index(*t)].tint_color;
-                button.set_rgba(&gtk::gdk::RGBA::new(c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32));
-            }
-        }
+        self.sync_widgets();
+        self.loading.set(true);
         let weight = self
             .store
             .read(FONT_WEIGHT_KEY)
@@ -110,6 +126,8 @@ impl Ui {
         self.stack.set_sensitive(applied);
         self.enable_button.set_visible(!applied);
         self.commit_button.set_visible(applied);
+        self.hint.set_visible(applied);
+        self.dirty.set(true);
         self.set_dirty(false);
         self.rebuild_presets();
         let mut notes = apply::warnings(&self.store);
@@ -121,10 +139,35 @@ impl Ui {
         self.loading.set(false);
     }
 
+    /// Đổ `values` vào mọi thanh trượt và nút màu, không coi đó là thay đổi của người dùng.
+    /// Chỉ đặt lại widget nào lệch, nên gọi được ngay trong lúc đang kéo một thanh trượt.
+    fn sync_widgets(&self) {
+        let was_loading = self.loading.replace(true);
+        let values = self.values.borrow();
+        for (scope, spec, adjustment) in self.scales.borrow().iter() {
+            let value = values[index(scope.shown())].get(spec.name);
+            if (adjustment.value() - value).abs() > 1e-9 {
+                adjustment.set_value(value);
+            }
+        }
+        for (scope, button) in self.colors.borrow().iter() {
+            let c = values[index(scope.shown())].tint_color;
+            let rgba = gtk::gdk::RGBA::new(c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32);
+            if button.rgba() != rgba {
+                button.set_rgba(&rgba);
+            }
+        }
+        drop(values);
+        self.loading.set(was_loading);
+    }
+
     fn set_dirty(&self, dirty: bool) {
-        self.dirty.set(dirty);
+        if self.dirty.replace(dirty) == dirty {
+            return;
+        }
         self.commit_button.set_sensitive(dirty);
-        self.hint.set_visible(dirty);
+        // Dấu luôn chiếm chỗ, chỉ đổi độ trong: thanh tiêu đề không bị xê dịch.
+        self.hint.set_opacity(if dirty { 1.0 } else { 0.0 });
     }
 
     /// Bộ số đang hiện trên màn hình (có thể chưa được ghi).
@@ -205,7 +248,7 @@ impl Ui {
     }
 }
 
-fn param_row(ui: &Rc<Ui>, t: Target, spec: &'static ParamSpec) -> adw::ActionRow {
+fn param_row(ui: &Rc<Ui>, scope: Scope, spec: &'static ParamSpec) -> adw::ActionRow {
     let (title, subtitle) = split_desc(spec.desc);
     let row = adw::ActionRow::builder().title(title).subtitle(subtitle).build();
     // Thanh trượt và ô nhập số dùng chung một Adjustment: kéo hay gõ đều được.
@@ -227,18 +270,24 @@ fn param_row(ui: &Rc<Ui>, t: Target, spec: &'static ParamSpec) -> adw::ActionRow
         if ui.loading.get() {
             return;
         }
-        let ok = ui.values.borrow_mut()[index(t)].set(spec.name, adjustment.value()).is_ok();
+        let value = adjustment.value();
+        let ok = {
+            let mut values = ui.values.borrow_mut();
+            scope.targets().into_iter().all(|t| values[index(t)].set(spec.name, value).is_ok())
+        };
         if ok {
             ui.set_dirty(true);
+            // Các trang khác hiện cùng tham số này phải khớp theo.
+            ui.sync_widgets();
         }
     });
     row.add_suffix(&scale);
     row.add_suffix(&entry);
-    ui.scales.borrow_mut().push((t, spec, adjustment));
+    ui.scales.borrow_mut().push((scope, spec, adjustment));
     row
 }
 
-fn color_row(ui: &Rc<Ui>, t: Target) -> adw::ActionRow {
+fn color_row(ui: &Rc<Ui>, scope: Scope) -> adw::ActionRow {
     let row = adw::ActionRow::builder().title("Màu phủ").subtitle("Chỉ thấy khi \"Phủ màu đặc\" lớn hơn 0").build();
     let dialog = gtk::ColorDialog::builder().with_alpha(true).build();
     let button = gtk::ColorDialogButton::new(Some(dialog));
@@ -250,24 +299,30 @@ fn color_row(ui: &Rc<Ui>, t: Target) -> adw::ActionRow {
             return;
         }
         let c = button.rgba();
-        ui.values.borrow_mut()[index(t)].tint_color =
-            [c.red(), c.green(), c.blue(), c.alpha()].map(|v| (f64::from(v) * 1000.0).round() / 1000.0);
+        let color = [c.red(), c.green(), c.blue(), c.alpha()].map(|v| (f64::from(v) * 1000.0).round() / 1000.0);
+        for t in scope.targets() {
+            ui.values.borrow_mut()[index(t)].tint_color = color;
+        }
         ui.set_dirty(true);
+        ui.sync_widgets();
     });
     row.add_suffix(&button);
-    ui.colors.borrow_mut().push((t, button));
+    ui.colors.borrow_mut().push((scope, button));
     row
 }
 
-fn page(ui: &Rc<Ui>, t: Target) -> adw::PreferencesPage {
+fn page(ui: &Rc<Ui>, scope: Scope) -> adw::PreferencesPage {
     let page = adw::PreferencesPage::new();
+    if matches!(scope, Scope::All) {
+        page.set_description("Mỗi thay đổi ở đây đặt cùng một giá trị cho popup, bar và dock. Số đang hiện là của popup.");
+    }
     for (effect, title) in [(Effect::Refraction, "Kính"), (Effect::Luminosity, "Nền sau kính")] {
         let group = adw::PreferencesGroup::builder().title(title).build();
         for spec in PARAMS.iter().filter(|p| p.effect == effect) {
-            group.add(&param_row(ui, t, spec));
+            group.add(&param_row(ui, scope, spec));
         }
         if effect == Effect::Refraction {
-            group.add(&color_row(ui, t));
+            group.add(&color_row(ui, scope));
         }
         page.add(&group);
     }
@@ -341,19 +396,25 @@ fn build(app: &adw::Application) {
         delete_menu: gio::Menu::new(),
         enable_button: gtk::Button::builder().label("Bật giao diện").css_classes(["suggested-action"]).build(),
         commit_button: gtk::Button::builder().label("Áp dụng").css_classes(["suggested-action"]).build(),
-        hint: gtk::Label::builder().label("Có thay đổi chưa áp dụng").css_classes(["dim-label", "caption"]).build(),
+        hint: gtk::Image::builder()
+            .icon_name("document-edit-symbolic")
+            .tooltip_text("Có thay đổi chưa áp dụng. Bấm \"Áp dụng\" để ghi.")
+            .css_classes(["warning"])
+            .opacity(0.0)
+            .build(),
         dirty: Cell::new(false),
         applied: Cell::new(false),
         loading: Cell::new(false),
     });
 
-    stack.add_titled(&page(&ui, Target::Glass), Some("glass"), "Popup");
-    stack.add_titled(&page(&ui, Target::Bar), Some("bar"), "Bar và dock");
+    stack.add_titled_with_icon(&page(&ui, Scope::All), Some("all"), "Tất cả", "edit-select-all-symbolic");
+    stack.add_titled_with_icon(&page(&ui, Scope::One(Target::Glass)), Some("glass"), "Popup", "view-grid-symbolic");
+    stack.add_titled_with_icon(&page(&ui, Scope::One(Target::Bar)), Some("bar"), "Bar và dock", "view-dual-symbolic");
     let text_page = adw::PreferencesPage::new();
     let text_group = adw::PreferencesGroup::builder().title("Chữ").build();
     text_group.add(&weight);
     text_page.add(&text_group);
-    stack.add_titled(&text_page, Some("text"), "Chữ");
+    stack.add_titled_with_icon(&text_page, Some("text"), "Chữ", "font-x-generic-symbolic");
 
     let weak = Rc::downgrade(&ui);
     weight.connect_selected_notify(move |row| {

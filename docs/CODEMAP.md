@@ -39,6 +39,10 @@ extension/stylesheet.css ──► hình dáng Control Center và bar (CSS tĩnh
 | Đổi chữ, bố cục, nút, menu của cửa sổ | `app/src/ui/mod.rs` | hàm `build`, `page`, `param_row` |
 | Đổi việc xảy ra khi bấm "Áp dụng" | `app/src/ui/mod.rs` | hàm `commit` (gọi `apply::write_preset`) |
 | Thêm, đổi lệnh dòng lệnh hoặc câu thông báo | `app/src/cli.rs` | enum `Command`, hàm `execute` |
+| Đổi bố cục nút cửa sổ (đèn giao thông) | `app/src/core/apply.rs` | `BUTTON_LAYOUT_KEY` trong hàm `apply` |
+| Đổi cách dock bỏ nền đặc | `app/src/core/apply.rs` | các khoá `DOCK` trong hàm `apply` |
+| Đổi cách nhận biết chế độ sáng/tối | `app/src/core/store.rs` | `prefers_dark` |
+| Thêm/bớt tab, đổi icon tab | `app/src/ui/mod.rs` | các dòng `add_titled_with_icon` trong `build` |
 | Đổi hộp xác nhận xoá preset | `app/src/ui/mod.rs` | hàm `confirm_delete` |
 | Đổi tên các mức độ đậm chữ | `app/src/cli.rs` | `WEIGHT_NAMES` |
 | Đổi hình dáng ô, thanh trượt trong Control Center | `extension/stylesheet.css` | |
@@ -62,6 +66,7 @@ extension/stylesheet.css ──► hình dáng Control Center và bar (CSS tĩnh
 | `src/core/preset.rs` | 210 | Đọc, ghi, liệt kê preset JSON. Preset người dùng: `~/.config/tahoe-glass/presets/` |
 | `src/core/pipelines.rs` | 350 | Nơi duy nhất biết cấu trúc dữ liệu của Blur my Shell |
 | `src/core/store.rs` | 270 | `Store`: đọc/ghi dconf. `DconfStore` là thật, `FakeStore` cho test |
+| `src/core/gtk4.rs` | 150 | Liên kết `~/.config/gtk-4.0` tới theme, để app GTK4/libadwaita có theme và nút đèn giao thông |
 | `src/core/apply.rs` | 430 | `apply`, `revert`, `write_values`, `read_values`, `write_preset`, `warnings` |
 | `tests/cli.rs` | 200 | Test dòng lệnh từ đầu đến cuối, dùng `FakeStore` |
 

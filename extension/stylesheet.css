@@ -322,3 +322,11 @@ StBoxLayout.quick-settings .quick-settings-grid StButton.quick-slider:active {
 .background-apps-quick-toggle {
     padding: 8px !important;
 }
+
+/* Menu con trong Control Center (Wi-Fi, Bluetooth, ...): theme "solid" tô nền đặc.
+   Dùng nền trong mờ để nó nằm trong tấm kính của Control Center. */
+.quick-toggle-menu {
+    background-color: rgba(255, 255, 255, 0.10) !important;
+    border: 1px solid rgba(255, 255, 255, 0.14) !important;
+    box-shadow: none !important;
+}
