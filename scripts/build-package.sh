@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Build gói từ bản đã commit của kho này, ra một file tên cố định:
-#   dist/tahoe-glass.pkg.tar.zst
-# Cài:  sudo pacman -U dist/tahoe-glass.pkg.tar.zst
+# Build gói từ bản đã commit của kho này, ra một file tên gọn có phiên bản:
+#   dist/tahoe-glass-<phiên bản>.r<số commit>.pkg.tar.zst   (vd tahoe-glass-0.1.0.r17.pkg.tar.zst)
+# Chỉ giữ bản mới nhất trong dist/. Lệnh cài được in ra ở cuối.
 set -euo pipefail
 repo="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")/.." && pwd)"
 work="$(mktemp -d)"
@@ -13,8 +13,14 @@ if [ -n "$(git -C "$repo" status --porcelain)" ]; then
 fi
 cp "$repo/PKGBUILD" "$work/"
 (cd "$work" && TAHOE_GLASS_SRC="file://$repo" makepkg -f)
+built="$(basename "$work"/tahoe-glass-git-*.pkg.tar.zst)"
+# tahoe-glass-git-0.1.0.r17.g5f12f5d-1-x86_64.pkg.tar.zst -> 0.1.0.r17
+version="$(sed -E 's/^tahoe-glass-git-(.*)\.g[0-9a-f]+-[0-9]+-[^-]+\.pkg\.tar\.zst$/\1/' <<<"$built")"
+out="$repo/dist/tahoe-glass-$version.pkg.tar.zst"
 mkdir -p "$repo/dist"
-cp "$work"/tahoe-glass-git-*.pkg.tar.zst "$repo/dist/tahoe-glass.pkg.tar.zst"
+rm -f "$repo"/dist/tahoe-glass*.pkg.tar.zst
+cp "$work/$built" "$out"
 echo
-echo "Xong: $repo/dist/tahoe-glass.pkg.tar.zst"
-echo "Bản: $(basename "$work"/tahoe-glass-git-*.pkg.tar.zst)"
+echo "Xong: $out"
+echo "Tên đầy đủ của makepkg: $built"
+echo "Cài:  sudo pacman -U $out"
