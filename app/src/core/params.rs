@@ -80,11 +80,11 @@ pub const PARAMS: &[ParamSpec] = &[
     r("edge_glow", 0.0, 1.0, 0.5, "Mép kính bắt màu nền (nền sáng thành viền trắng)"),
     r("edge_shadow", 0.0, 1.0, 0.7, "Đường viền tối mảnh ở hai cạnh bên"),
     r("tint", 0.0, 1.0, 0.1, "Phủ màu đặc, làm mất độ trong (đậm = tint x alpha màu)"),
-    l("brightness", "brightness_multiplicator", 0.0, 2.0, 1.0, "Nhân độ sáng nền: 1 giữ nguyên, 0.5 tối một nửa"),
+    l("brightness", "brightness_multiplicator", 0.0, 2.0, 1.0, "Nhân độ sáng nền: hệ số thật, 1 giữ nguyên, 0.5 tối một nửa"),
     l("contrast", "contrast", 0.0, 2.0, 1.0, "Nén tương phản nền: dưới 1 kéo trắng/đen về gần nhau"),
     l("contrast_center", "contrast_center", 0.0, 1.0, 0.5, "Điểm mà contrast kéo về: thấp thì nền dồn về tối"),
     l("brightness_shift", "brightness_shift", -1.0, 1.0, 0.0, "Cộng/trừ thẳng độ sáng nền"),
-    l("saturation", "saturation_multiplicator", 0.0, 2.0, 1.0, "Độ rực màu nền: trên 1 rực hơn, 0 là xám"),
+    l("saturation", "saturation_multiplicator", 0.0, 3.0, 1.0, "Độ rực màu nền: hệ số thật, 1 giữ nguyên, 0 là xám"),
 ];
 
 /// Khoảng cách Levenshtein, dùng để gợi ý tên gần đúng.

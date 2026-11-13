@@ -109,11 +109,32 @@ fn color(v: &Variant) -> Option<[f64; 4]> {
     Some(out)
 }
 
+/// Blur my Shell không dùng thẳng giá trị lưu `x` của độ sáng và độ rực: nó tính hệ số
+/// `3 * (1 / (1 - (x/2)^2) - 1)` (luminosity.js). App cho người dùng đặt hệ số thật và quy đổi.
+fn is_curved(bms_key: &str) -> bool {
+    matches!(bms_key, "brightness_multiplicator" | "saturation_multiplicator")
+}
+
+/// Hệ số thật -> giá trị lưu.
+fn to_bms(factor: f64) -> f64 {
+    2.0 * (1.0 - 1.0 / (factor.max(0.0) / 3.0 + 1.0)).sqrt()
+}
+
+/// Giá trị lưu -> hệ số thật, làm tròn để đọc lại ra đúng số đã đặt.
+fn from_bms(stored: f64) -> f64 {
+    let x = stored.clamp(0.0, 1.999);
+    let factor = 3.0 * (1.0 / (1.0 - (x / 2.0).powi(2)) - 1.0);
+    (factor * 1e6).round() / 1e6
+}
+
 fn managed(t: Target, e: Effect, values: &PipelineValues) -> Vec<(&'static str, Variant)> {
     let mut out: Vec<(&'static str, Variant)> = PARAMS
         .iter()
         .filter(|p| p.effect == e)
-        .map(|p| (p.bms_key, values.get(p.name).to_variant()))
+        .map(|p| {
+            let value = values.get(p.name);
+            (p.bms_key, if is_curved(p.bms_key) { to_bms(value) } else { value }.to_variant())
+        })
         .collect();
     if e == Effect::Refraction {
         let c = values.tint_color;
@@ -219,7 +240,8 @@ pub fn read(all: &Variant, t: Target) -> Option<PipelineValues> {
             Effect::Refraction => &refraction,
         };
         if let Some(n) = source.as_ref().and_then(|d| lookup(d, p.bms_key)).and_then(|v| num(&v)) {
-            values.params.insert(p.name.to_string(), n);
+            let value = if is_curved(p.bms_key) { from_bms(n).clamp(p.min, p.max) } else { n };
+            values.params.insert(p.name.to_string(), value);
         }
     }
     if let Some(c) = refraction.as_ref().and_then(|d| lookup(d, "tint_color")).and_then(|v| color(&v)) {
@@ -302,7 +324,9 @@ mod tests {
     fn brightness_written_under_bms_name() {
         let all = upsert(&empty(), Target::Glass, &sample_values());
         let fx = effects_of(&all, Target::Glass);
-        assert_eq!(num(&lookup(&fx[0].2, "brightness_multiplicator").unwrap()), Some(0.95));
+        // 0.95 là hệ số thật; giá trị lưu cho Blur my Shell đã qua quy đổi (xem test bên dưới).
+        let stored = num(&lookup(&fx[0].2, "brightness_multiplicator").unwrap()).unwrap();
+        assert!((stored - 0.9813).abs() < 1e-3, "{stored}");
         assert!(lookup(&fx[0].2, "brightness").is_none());
         assert!(lookup(&fx[1].2, "brightness_multiplicator").is_none());
     }
@@ -374,5 +398,41 @@ mod tests {
         assert_eq!(read(&merged, Target::Glass), Some(sample_values()));
         // Đã đủ thì không đổi gì.
         assert_eq!(print(&with_defaults(&merged, &defaults)), print(&merged));
+    }
+
+    /// Hệ số Blur my Shell thật sự dùng cho giá trị lưu `x` (luminosity.js).
+    fn bms_factor(x: f64) -> f64 {
+        3.0 * (1.0 / (1.0 - (x / 2.0).powi(2)) - 1.0)
+    }
+
+    #[test]
+    fn brightness_and_saturation_are_true_multipliers() {
+        // Blur my Shell biến giá trị lưu x thành hệ số 3*(1/(1-(x/2)^2)-1). App phải lưu x sao cho
+        // hệ số ra đúng con số người dùng đặt: "0.5" là tối đúng một nửa.
+        for (name, key) in [("brightness", "brightness_multiplicator"), ("saturation", "saturation_multiplicator")] {
+            for wanted in [0.0, 0.25, 0.5, 1.0, 1.25, 2.0] {
+                let mut v = PipelineValues::defaults();
+                v.set(name, wanted).unwrap();
+                let all = upsert(&empty(), Target::Glass, &v);
+                let stored = num(&lookup(&effects_of(&all, Target::Glass)[0].2, key).unwrap()).unwrap();
+                assert!((bms_factor(stored) - wanted).abs() < 1e-9, "{name} {wanted}: lưu {stored}");
+                assert_eq!(read(&all, Target::Glass).unwrap().get(name), wanted, "{name} {wanted}");
+            }
+        }
+        // 1.0 phải được lưu đúng 1.0, và các tham số khác không bị quy đổi.
+        let mut v = PipelineValues::defaults();
+        v.set("contrast", 0.8).unwrap();
+        let fx = effects_of(&upsert(&empty(), Target::Glass, &v), Target::Glass);
+        assert_eq!(num(&lookup(&fx[0].2, "brightness_multiplicator").unwrap()), Some(1.0));
+        assert_eq!(num(&lookup(&fx[0].2, "contrast").unwrap()), Some(0.8));
+    }
+
+    #[test]
+    fn reading_a_maxed_out_bms_value_clamps_to_our_range() {
+        let text = "{'pipeline_tahoe_glass': {'name': <'G'>, 'effects': <[\
+            <{'type': <'luminosity'>, 'id': <'effect_tahoe_glass_luminosity'>, 'params': <{'brightness_multiplicator': <2.0>, 'saturation_multiplicator': <1.999>}>}>]>}}";
+        let v = read(&parse(text).unwrap(), Target::Glass).unwrap();
+        assert_eq!(v.get("brightness"), 2.0);
+        assert_eq!(v.get("saturation"), 3.0);
     }
 }
