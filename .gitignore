@@ -1,6 +1,7 @@
-reference/
+/reference/
 target/
 *.pkg.tar.zst
-pkg/
-src/
+/pkg/
+/src/
+/tahoe-glass/
 .superpowers/

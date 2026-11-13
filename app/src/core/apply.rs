@@ -1,0 +1,371 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Áp dụng giao diện và hoàn tác. Trạng thái cũ luôn được lưu trước khi đổi.
+
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use super::params::Target;
+use super::pipelines::{self, pipeline_id, PipelineError};
+use super::store::{Store, StoreError, DISABLED_KEY, ENABLED_KEY};
+use super::values::{PipelineValues, Preset};
+
+pub const BMS: &str = "/org/gnome/shell/extensions/blur-my-shell/";
+pub const OWN_DIR: &str = "/org/gnome/shell/extensions/tahoe-glass/";
+pub const FONT_WEIGHT_KEY: &str = "/org/gnome/shell/extensions/tahoe-glass/font-weight";
+pub const SHELL_THEME_KEY: &str = "/org/gnome/shell/extensions/user-theme/name";
+pub const USER_EXT_OFF_KEY: &str = "/org/gnome/shell/disable-user-extensions";
+const INTERFACE: &str = "/org/gnome/desktop/interface/";
+
+pub const EXT_UUIDS: [&str; 4] = [
+    "user-theme@gnome-shell-extensions.gcampax.github.com",
+    "blur-my-shell@aunetx",
+    "dash-to-dock@micxgx.gmail.com",
+    "tahoe-glass@thanhvu.dev",
+];
+/// Gói pacman cung cấp từng extension, cùng thứ tự với `EXT_UUIDS`.
+const EXT_PACKAGES: [&str; 4] = [
+    "gnome-shell-extensions",
+    "gnome-shell-extension-blur-my-shell",
+    "gnome-shell-extension-dash-to-dock",
+    "tahoe-glass",
+];
+
+// Gói AUR mactahoe-gtk-theme chỉ cài bản "solid".
+const THEME_DARK: &str = "MacTahoe-Dark-solid";
+const THEME_LIGHT: &str = "MacTahoe-Light-solid";
+const ICON_THEME: &str = "MacTahoe";
+
+/// Thư mục dconf được lưu và khôi phục nguyên khối.
+const SAVED_DIRS: [&str; 3] = [BMS, "/org/gnome/shell/extensions/dash-to-dock/", OWN_DIR];
+
+fn saved_keys() -> Vec<String> {
+    let mut keys = vec![
+        ENABLED_KEY.to_string(),
+        DISABLED_KEY.to_string(),
+        USER_EXT_OFF_KEY.to_string(),
+        SHELL_THEME_KEY.to_string(),
+    ];
+    keys.extend(["gtk-theme", "icon-theme", "cursor-theme", "font-name"].map(|k| format!("{INTERFACE}{k}")));
+    keys
+}
+
+#[derive(thiserror::Error, Debug)]
+pub enum ApplyError {
+    #[error("Thiếu gói: {}. Cài rồi chạy lại.", .0.join(", "))]
+    MissingExtensions(Vec<String>),
+    #[error("Chưa có gì để hoàn tác (chưa từng chạy apply)")]
+    NothingToRevert,
+    #[error("Chưa áp dụng giao diện. Chạy `tahoe-glass apply` trước.")]
+    NotApplied,
+    #[error("{0}")]
+    Store(#[from] StoreError),
+    #[error("{0}")]
+    Pipeline(#[from] PipelineError),
+    #[error("Không đọc/ghi được file trạng thái: {0}")]
+    State(String),
+}
+
+#[derive(Serialize, Deserialize)]
+struct Snapshot {
+    /// `None` nghĩa là khoá chưa được đặt; hoàn tác sẽ `reset` nó.
+    keys: BTreeMap<String, Option<String>>,
+    dirs: BTreeMap<String, String>,
+}
+
+pub fn default_state_file() -> PathBuf {
+    let base = std::env::var_os("XDG_STATE_HOME")
+        .map(PathBuf::from)
+        .filter(|p| p.is_absolute())
+        .unwrap_or_else(|| PathBuf::from(std::env::var_os("HOME").unwrap_or_default()).join(".local/state"));
+    base.join("tahoe-glass/before.json")
+}
+
+fn missing_packages(store: &dyn Store) -> Vec<String> {
+    EXT_UUIDS
+        .iter()
+        .zip(EXT_PACKAGES)
+        .filter(|(uuid, _)| !store.extension_installed(uuid))
+        .map(|(_, pkg)| pkg.to_string())
+        .collect()
+}
+
+/// Những điều khiến chỉnh sửa "không có tác dụng".
+pub fn warnings(store: &dyn Store) -> Vec<String> {
+    let mut out: Vec<String> =
+        missing_packages(store).into_iter().map(|pkg| format!("Chưa cài gói {pkg}.")).collect();
+    if store.read(USER_EXT_OFF_KEY).ok().flatten().as_deref() == Some("true") {
+        out.push(
+            "GNOME đang tắt mọi extension (disable-user-extensions = true, thường do shell vừa crash). \
+             Chạy `tahoe-glass apply` để bật lại."
+                .to_string(),
+        );
+    }
+    out
+}
+
+fn all_pipelines(store: &dyn Store) -> Result<glib::Variant, ApplyError> {
+    let text = store.read(&format!("{BMS}pipelines"))?.unwrap_or_default();
+    Ok(pipelines::parse(&text)?)
+}
+
+pub fn read_values(store: &dyn Store, t: Target) -> Result<PipelineValues, ApplyError> {
+    pipelines::read(&all_pipelines(store)?, t).ok_or(ApplyError::NotApplied)
+}
+
+/// Chỉ ghi khoá `pipelines` của Blur my Shell.
+pub fn write_values(store: &dyn Store, t: Target, values: &PipelineValues) -> Result<(), ApplyError> {
+    let all = pipelines::upsert(&all_pipelines(store)?, t, values);
+    store.write(&format!("{BMS}pipelines"), &pipelines::print(&all))?;
+    Ok(())
+}
+
+fn save_snapshot(store: &dyn Store, state_file: &Path) -> Result<(), ApplyError> {
+    let mut snap = Snapshot { keys: BTreeMap::new(), dirs: BTreeMap::new() };
+    for key in saved_keys() {
+        let value = store.read(&key)?;
+        snap.keys.insert(key, value);
+    }
+    for dir in SAVED_DIRS {
+        snap.dirs.insert(dir.to_string(), store.dump(dir)?);
+    }
+    let io = |e: std::io::Error| ApplyError::State(e.to_string());
+    if let Some(parent) = state_file.parent() {
+        fs::create_dir_all(parent).map_err(io)?;
+    }
+    let json = serde_json::to_string_pretty(&snap).map_err(|e| ApplyError::State(e.to_string()))?;
+    fs::write(state_file, json).map_err(io)
+}
+
+pub fn apply(store: &dyn Store, state_file: &Path, preset: &Preset) -> Result<(), ApplyError> {
+    let missing = missing_packages(store);
+    if !missing.is_empty() {
+        return Err(ApplyError::MissingExtensions(missing));
+    }
+    // Đọc và kiểm pipelines trước, để lỗi dữ liệu không để lại trạng thái dở dang.
+    let mut all = all_pipelines(store)?;
+    if !state_file.exists() {
+        save_snapshot(store, state_file)?;
+    }
+
+    store.write(USER_EXT_OFF_KEY, "false")?;
+    for uuid in EXT_UUIDS {
+        store.enable_extension(uuid)?;
+    }
+
+    let dark = store.read(&format!("{INTERFACE}color-scheme"))?.as_deref() == Some("'prefer-dark'");
+    let theme = if dark { THEME_DARK } else { THEME_LIGHT };
+    store.write(&format!("{INTERFACE}gtk-theme"), &format!("'{theme}'"))?;
+    store.write(&format!("{INTERFACE}icon-theme"), &format!("'{ICON_THEME}'"))?;
+    store.write(SHELL_THEME_KEY, &format!("'{theme}'"))?;
+
+    for t in Target::ALL {
+        all = pipelines::upsert(&all, t, preset.values(t));
+    }
+    store.write(&format!("{BMS}pipelines"), &pipelines::print(&all))?;
+    for (component, target) in [("popup", Target::Glass), ("panel", Target::Bar), ("dash-to-dock", Target::Bar)] {
+        store.write(&format!("{BMS}{component}/pipeline"), &format!("'{}'", pipeline_id(target)))?;
+        store.write(&format!("{BMS}{component}/blur"), "true")?;
+    }
+    store.write(&format!("{BMS}popup/style-popup"), "0")?;
+    store.write(FONT_WEIGHT_KEY, &preset.font_weight.to_string())?;
+    Ok(())
+}
+
+pub fn revert(store: &dyn Store, state_file: &Path) -> Result<(), ApplyError> {
+    if !state_file.is_file() {
+        return Err(ApplyError::NothingToRevert);
+    }
+    let io = |e: std::io::Error| ApplyError::State(e.to_string());
+    let snap: Snapshot = serde_json::from_str(&fs::read_to_string(state_file).map_err(io)?)
+        .map_err(|e| ApplyError::State(e.to_string()))?;
+    for (dir, dump) in &snap.dirs {
+        store.load(dir, dump)?;
+    }
+    for (key, value) in &snap.keys {
+        match value {
+            Some(v) => store.write(key, v)?,
+            None => store.reset(key)?,
+        }
+    }
+    fs::rename(state_file, state_file.with_extension("json.reverted")).map_err(io)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::core::store::FakeStore;
+    use std::collections::BTreeMap;
+
+    fn ready_store() -> FakeStore {
+        let s = FakeStore::default();
+        for uuid in EXT_UUIDS {
+            s.installed.borrow_mut().insert(uuid.to_string());
+        }
+        s.write("/org/gnome/desktop/interface/color-scheme", "'prefer-dark'").unwrap();
+        s.write("/org/gnome/desktop/interface/gtk-theme", "'Adwaita'").unwrap();
+        s.write(ENABLED_KEY, "['other@x']").unwrap();
+        s.write(&format!("{BMS}panel/blur"), "false").unwrap();
+        s.write(&format!("{BMS}pipelines"), "{'pipeline_default': {'name': <'Default'>, 'effects': <@av []>}}").unwrap();
+        s.log.borrow_mut().clear();
+        s
+    }
+
+    fn snapshot_of(s: &FakeStore) -> BTreeMap<String, String> {
+        s.values.borrow().clone()
+    }
+
+    fn state() -> (tempfile::TempDir, std::path::PathBuf) {
+        let t = tempfile::tempdir().unwrap();
+        let p = t.path().join("state/before.json");
+        (t, p)
+    }
+
+    #[test]
+    fn apply_saves_state_before_any_write() {
+        let (s, (_t, file)) = (ready_store(), state());
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        let saved = std::fs::read_to_string(&file).unwrap();
+        assert!(saved.contains("Adwaita"), "{saved}");
+        assert!(saved.contains("other@x"));
+        assert!(!saved.contains("pipeline_tahoe_glass"));
+        assert!(!saved.contains("MacTahoe"));
+    }
+
+    #[test]
+    fn apply_then_revert_restores_every_key_and_dir() {
+        let (s, (_t, file)) = (ready_store(), state());
+        let before = snapshot_of(&s);
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        assert_ne!(snapshot_of(&s), before);
+        revert(&s, &file).unwrap();
+        assert_eq!(snapshot_of(&s), before);
+        assert!(!file.exists());
+        assert!(file.with_extension("json.reverted").exists());
+    }
+
+    #[test]
+    fn apply_twice_keeps_first_snapshot() {
+        let (s, (_t, file)) = (ready_store(), state());
+        let before = snapshot_of(&s);
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        let first = std::fs::read_to_string(&file).unwrap();
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        assert_eq!(std::fs::read_to_string(&file).unwrap(), first);
+        revert(&s, &file).unwrap();
+        assert_eq!(snapshot_of(&s), before);
+    }
+
+    #[test]
+    fn revert_without_snapshot_is_nothing_to_revert() {
+        let (s, (_t, file)) = (ready_store(), state());
+        assert!(matches!(revert(&s, &file), Err(ApplyError::NothingToRevert)));
+        assert!(s.log.borrow().is_empty());
+    }
+
+    #[test]
+    fn apply_with_missing_extension_writes_nothing() {
+        let (s, (_t, file)) = (ready_store(), state());
+        s.installed.borrow_mut().remove("blur-my-shell@aunetx");
+        let before = snapshot_of(&s);
+        match apply(&s, &file, &Preset::defaults()) {
+            Err(ApplyError::MissingExtensions(pkgs)) => {
+                assert_eq!(pkgs, vec!["gnome-shell-extension-blur-my-shell".to_string()])
+            }
+            other => panic!("unexpected: {other:?}"),
+        }
+        assert_eq!(snapshot_of(&s), before);
+        assert!(!file.exists());
+    }
+
+    #[test]
+    fn apply_sets_pipelines_and_component_keys() {
+        let (s, (_t, file)) = (ready_store(), state());
+        let mut preset = Preset::defaults();
+        preset.glass.set("reach", 36.0).unwrap();
+        preset.font_weight = 700;
+        apply(&s, &file, &preset).unwrap();
+        let get = |k: &str| s.read(&format!("{BMS}{k}")).unwrap();
+        assert_eq!(get("popup/pipeline").as_deref(), Some("'pipeline_tahoe_glass'"));
+        assert_eq!(get("panel/pipeline").as_deref(), Some("'pipeline_tahoe_bar'"));
+        assert_eq!(get("dash-to-dock/pipeline").as_deref(), Some("'pipeline_tahoe_bar'"));
+        assert_eq!(get("popup/style-popup").as_deref(), Some("0"));
+        for c in ["popup", "panel", "dash-to-dock"] {
+            assert_eq!(get(&format!("{c}/blur")).as_deref(), Some("true"));
+        }
+        assert!(get("pipelines").unwrap().contains("pipeline_default"));
+        assert_eq!(read_values(&s, Target::Glass).unwrap().get("reach"), 36.0);
+        assert_eq!(s.read(FONT_WEIGHT_KEY).unwrap().as_deref(), Some("700"));
+        let enabled = s.enabled_extensions().unwrap();
+        assert_eq!(enabled.len(), 5);
+        assert!(EXT_UUIDS.iter().all(|u| enabled.iter().any(|e| e == u)));
+    }
+
+    #[test]
+    fn apply_picks_theme_by_color_scheme() {
+        let (s, (_t, file)) = (ready_store(), state());
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        assert_eq!(s.read("/org/gnome/desktop/interface/gtk-theme").unwrap().as_deref(), Some("'MacTahoe-Dark-solid'"));
+        assert_eq!(s.read(SHELL_THEME_KEY).unwrap().as_deref(), Some("'MacTahoe-Dark-solid'"));
+        assert_eq!(s.read("/org/gnome/desktop/interface/icon-theme").unwrap().as_deref(), Some("'MacTahoe'"));
+
+        let (s, (_t, file)) = (ready_store(), state());
+        s.write("/org/gnome/desktop/interface/color-scheme", "'default'").unwrap();
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        assert_eq!(s.read(SHELL_THEME_KEY).unwrap().as_deref(), Some("'MacTahoe-Light-solid'"));
+    }
+
+    #[test]
+    fn apply_turns_user_extensions_back_on_and_revert_restores() {
+        let (s, (_t, file)) = (ready_store(), state());
+        s.write(USER_EXT_OFF_KEY, "true").unwrap();
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        assert_eq!(s.read(USER_EXT_OFF_KEY).unwrap().as_deref(), Some("false"));
+        revert(&s, &file).unwrap();
+        assert_eq!(s.read(USER_EXT_OFF_KEY).unwrap().as_deref(), Some("true"));
+    }
+
+    #[test]
+    fn warnings_report_disabled_user_extensions_and_missing_packages() {
+        let s = ready_store();
+        assert!(warnings(&s).is_empty());
+        s.write(USER_EXT_OFF_KEY, "true").unwrap();
+        s.installed.borrow_mut().remove("dash-to-dock@micxgx.gmail.com");
+        let w = warnings(&s);
+        assert_eq!(w.len(), 2);
+        assert!(w.iter().any(|m| m.contains("gnome-shell-extension-dash-to-dock")));
+        assert!(w.iter().any(|m| m.contains("disable-user-extensions")));
+    }
+
+    #[test]
+    fn read_values_without_pipeline_is_not_applied() {
+        let s = ready_store();
+        assert!(matches!(read_values(&s, Target::Glass), Err(ApplyError::NotApplied)));
+        let empty = FakeStore::default();
+        assert!(matches!(read_values(&empty, Target::Bar), Err(ApplyError::NotApplied)));
+    }
+
+    #[test]
+    fn write_values_only_touches_pipelines_key() {
+        let s = ready_store();
+        let before = snapshot_of(&s);
+        let mut v = PipelineValues::defaults();
+        v.set("gloss", 0.2).unwrap();
+        write_values(&s, Target::Bar, &v).unwrap();
+        let after = snapshot_of(&s);
+        let changed: Vec<_> = after.iter().filter(|(k, val)| before.get(*k) != Some(*val)).map(|(k, _)| k.clone()).collect();
+        assert_eq!(changed, vec![format!("{BMS}pipelines")]);
+        assert_eq!(read_values(&s, Target::Bar).unwrap().get("gloss"), 0.2);
+    }
+
+    #[test]
+    fn write_values_on_corrupt_pipelines_is_error_and_no_write() {
+        let s = ready_store();
+        s.write(&format!("{BMS}pipelines"), "garbage{").unwrap();
+        s.log.borrow_mut().clear();
+        assert!(write_values(&s, Target::Bar, &PipelineValues::defaults()).is_err());
+        assert!(s.log.borrow().is_empty());
+    }
+}

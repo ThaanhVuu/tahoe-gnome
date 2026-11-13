@@ -1,0 +1,348 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Cửa sổ chỉnh thông số. Mọi logic nằm ở `core`; file này chỉ nối widget với nó.
+
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+use std::time::Duration;
+
+use adw::prelude::*;
+use gtk::{gio, glib};
+
+use crate::cli::WEIGHT_NAMES;
+use crate::core::apply::{self, FONT_WEIGHT_KEY};
+use crate::core::params::{Effect, ParamSpec, Target, PARAMS};
+use crate::core::preset::{self, PresetDirs};
+use crate::core::store::{DconfStore, Store};
+use crate::core::values::{check_font_weight, PipelineValues, Preset, DEFAULT_FONT_WEIGHT};
+
+const APP_ID: &str = "dev.thanhvu.TahoeGlass";
+/// Gộp các lần kéo thanh trượt liên tiếp thành một lần ghi.
+const WRITE_DELAY: Duration = Duration::from_millis(50);
+
+struct Ui {
+    store: DconfStore,
+    dirs: PresetDirs,
+    window: adw::ApplicationWindow,
+    toasts: adw::ToastOverlay,
+    banner: adw::Banner,
+    stack: adw::ViewStack,
+    values: RefCell<[PipelineValues; 2]>,
+    scales: RefCell<Vec<(Target, &'static ParamSpec, gtk::Scale)>>,
+    colors: RefCell<Vec<(Target, gtk::ColorDialogButton)>>,
+    weight: adw::ComboRow,
+    /// Đang đổ giá trị vào widget: bỏ qua tín hiệu "đã đổi".
+    loading: Cell<bool>,
+    pending: RefCell<[Option<glib::SourceId>; 2]>,
+}
+
+fn index(t: Target) -> usize {
+    match t {
+        Target::Glass => 0,
+        Target::Bar => 1,
+    }
+}
+
+/// "Tiêu đề: giải thích" hoặc "Tiêu đề (giải thích)" -> (tiêu đề, giải thích).
+fn split_desc(desc: &str) -> (&str, &str) {
+    match desc.find([':', '(']) {
+        Some(i) => (desc[..i].trim(), desc[i..].trim_start_matches(':').trim()),
+        None => (desc, ""),
+    }
+}
+
+impl Ui {
+    fn toast(&self, text: &str) {
+        self.toasts.add_toast(adw::Toast::new(text));
+    }
+
+    fn report<T, E: std::fmt::Display>(&self, result: Result<T, E>) -> Option<T> {
+        result.map_err(|e| self.toast(&e.to_string())).ok()
+    }
+
+    /// Đọc lại mọi thứ từ dconf và đổ vào widget.
+    fn refresh(&self) {
+        self.loading.set(true);
+        let read: Result<Vec<PipelineValues>, _> =
+            Target::ALL.into_iter().map(|t| apply::read_values(&self.store, t)).collect();
+        let applied = read.is_ok();
+        if let Ok(values) = read {
+            let mut slot = self.values.borrow_mut();
+            for (i, v) in values.into_iter().enumerate() {
+                slot[i] = v;
+            }
+        }
+        {
+            let values = self.values.borrow();
+            for (t, spec, scale) in self.scales.borrow().iter() {
+                scale.set_value(values[index(*t)].get(spec.name));
+            }
+            for (t, button) in self.colors.borrow().iter() {
+                let c = values[index(*t)].tint_color;
+                button.set_rgba(&gtk::gdk::RGBA::new(c[0] as f32, c[1] as f32, c[2] as f32, c[3] as f32));
+            }
+        }
+        let weight = self
+            .store
+            .read(FONT_WEIGHT_KEY)
+            .ok()
+            .flatten()
+            .and_then(|t| t.trim().parse::<i64>().ok())
+            .and_then(check_font_weight)
+            .unwrap_or(DEFAULT_FONT_WEIGHT);
+        let nearest = WEIGHT_NAMES
+            .iter()
+            .enumerate()
+            .min_by_key(|(_, (_, w))| w.abs_diff(weight))
+            .map_or(0, |(i, _)| i);
+        self.weight.set_selected(nearest as u32);
+
+        self.stack.set_sensitive(applied);
+        let mut notes = apply::warnings(&self.store);
+        if !applied {
+            notes.insert(0, "Chưa áp dụng giao diện. Bấm \"Áp dụng\" để bắt đầu.".to_string());
+        }
+        self.banner.set_title(&notes.join("  "));
+        self.banner.set_revealed(!notes.is_empty());
+        self.loading.set(false);
+    }
+
+    /// Hẹn ghi giá trị của một vùng sau `WRITE_DELAY`, huỷ lần hẹn trước.
+    fn schedule_write(self: &Rc<Self>, t: Target) {
+        let i = index(t);
+        if let Some(old) = self.pending.borrow_mut()[i].take() {
+            old.remove();
+        }
+        let ui = Rc::clone(self);
+        let id = glib::timeout_add_local_once(WRITE_DELAY, move || {
+            ui.pending.borrow_mut()[i] = None;
+            let values = ui.values.borrow()[i].clone();
+            ui.report(apply::write_values(&ui.store, t, &values));
+        });
+        self.pending.borrow_mut()[i] = Some(id);
+    }
+
+    fn apply_preset(&self, name: &str) {
+        let Some(preset) = self.report(preset::load(&self.dirs, name)) else { return };
+        if self.report(apply::apply(&self.store, &apply::default_state_file(), &preset)).is_some() {
+            self.toast(&format!("Đã áp dụng preset '{name}'. Đăng xuất rồi đăng nhập lại nếu extension vừa được bật."));
+        }
+        self.refresh();
+    }
+
+    fn revert(&self) {
+        if self.report(apply::revert(&self.store, &apply::default_state_file())).is_some() {
+            self.toast("Đã hoàn tác về trạng thái trước khi áp dụng.");
+        }
+        self.refresh();
+    }
+
+    fn save_preset(&self, name: &str) {
+        let values = self.values.borrow();
+        let preset = Preset {
+            glass: values[0].clone(),
+            bar: values[1].clone(),
+            font_weight: WEIGHT_NAMES[self.weight.selected() as usize].1,
+        };
+        if let Some(path) = self.report(preset::save(&self.dirs, name, &preset)) {
+            self.toast(&format!("Đã lưu preset vào {}", path.display()));
+        }
+    }
+}
+
+fn param_row(ui: &Rc<Ui>, t: Target, spec: &'static ParamSpec) -> adw::ActionRow {
+    let (title, subtitle) = split_desc(spec.desc);
+    let row = adw::ActionRow::builder().title(title).subtitle(subtitle).build();
+    let step = (spec.max - spec.min) / 200.0;
+    let scale = gtk::Scale::with_range(gtk::Orientation::Horizontal, spec.min, spec.max, step);
+    scale.set_digits(2);
+    scale.set_draw_value(true);
+    scale.set_value_pos(gtk::PositionType::Right);
+    scale.set_width_request(260);
+    scale.set_valign(gtk::Align::Center);
+    scale.set_tooltip_text(Some(spec.name));
+    let weak = Rc::downgrade(ui);
+    scale.connect_value_changed(move |scale| {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.loading.get() {
+            return;
+        }
+        let ok = ui.values.borrow_mut()[index(t)].set(spec.name, scale.value()).is_ok();
+        if ok {
+            ui.schedule_write(t);
+        }
+    });
+    row.add_suffix(&scale);
+    ui.scales.borrow_mut().push((t, spec, scale));
+    row
+}
+
+fn color_row(ui: &Rc<Ui>, t: Target) -> adw::ActionRow {
+    let row = adw::ActionRow::builder().title("Màu phủ").subtitle("Chỉ thấy khi \"Phủ màu đặc\" lớn hơn 0").build();
+    let dialog = gtk::ColorDialog::builder().with_alpha(true).build();
+    let button = gtk::ColorDialogButton::new(Some(dialog));
+    button.set_valign(gtk::Align::Center);
+    let weak = Rc::downgrade(ui);
+    button.connect_rgba_notify(move |button| {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.loading.get() {
+            return;
+        }
+        let c = button.rgba();
+        ui.values.borrow_mut()[index(t)].tint_color =
+            [c.red(), c.green(), c.blue(), c.alpha()].map(|v| (f64::from(v) * 1000.0).round() / 1000.0);
+        ui.schedule_write(t);
+    });
+    row.add_suffix(&button);
+    ui.colors.borrow_mut().push((t, button));
+    row
+}
+
+fn page(ui: &Rc<Ui>, t: Target) -> adw::PreferencesPage {
+    let page = adw::PreferencesPage::new();
+    for (effect, title) in [(Effect::Refraction, "Kính"), (Effect::Luminosity, "Nền sau kính")] {
+        let group = adw::PreferencesGroup::builder().title(title).build();
+        for spec in PARAMS.iter().filter(|p| p.effect == effect) {
+            group.add(&param_row(ui, t, spec));
+        }
+        if effect == Effect::Refraction {
+            group.add(&color_row(ui, t));
+        }
+        page.add(&group);
+    }
+    page
+}
+
+fn ask_preset_name(ui: &Rc<Ui>) {
+    let entry = gtk::Entry::builder().placeholder_text("tên-preset").activates_default(true).build();
+    let dialog = adw::AlertDialog::builder().heading("Lưu preset").extra_child(&entry).build();
+    dialog.add_responses(&[("cancel", "Huỷ"), ("save", "Lưu")]);
+    dialog.set_default_response(Some("save"));
+    dialog.set_response_appearance("save", adw::ResponseAppearance::Suggested);
+    let weak = Rc::downgrade(ui);
+    dialog.connect_response(None, move |_, response| {
+        if response == "save" {
+            if let Some(ui) = weak.upgrade() {
+                ui.save_preset(entry.text().trim());
+            }
+        }
+    });
+    dialog.present(Some(&ui.window));
+}
+
+fn build(app: &adw::Application) {
+    let window = adw::ApplicationWindow::builder()
+        .application(app)
+        .title("Tahoe Glass")
+        .default_width(720)
+        .default_height(760)
+        .build();
+    let stack = adw::ViewStack::new();
+    let weight = adw::ComboRow::builder()
+        .title("Độ đậm chữ")
+        .subtitle("Bar, popup và Control Center")
+        .model(&gtk::StringList::new(&WEIGHT_NAMES.map(|(name, _)| name)))
+        .build();
+    let ui = Rc::new(Ui {
+        store: DconfStore,
+        dirs: PresetDirs::system(),
+        window: window.clone(),
+        toasts: adw::ToastOverlay::new(),
+        banner: adw::Banner::new(""),
+        stack: stack.clone(),
+        values: RefCell::new([PipelineValues::defaults(), PipelineValues::defaults()]),
+        scales: RefCell::new(Vec::new()),
+        colors: RefCell::new(Vec::new()),
+        weight: weight.clone(),
+        loading: Cell::new(false),
+        pending: RefCell::new([None, None]),
+    });
+
+    stack.add_titled(&page(&ui, Target::Glass), Some("glass"), "Popup");
+    stack.add_titled(&page(&ui, Target::Bar), Some("bar"), "Bar và dock");
+    let text_page = adw::PreferencesPage::new();
+    let text_group = adw::PreferencesGroup::builder().title("Chữ").build();
+    text_group.add(&weight);
+    text_page.add(&text_group);
+    stack.add_titled(&text_page, Some("text"), "Chữ");
+
+    let weak = Rc::downgrade(&ui);
+    weight.connect_selected_notify(move |row| {
+        let Some(ui) = weak.upgrade() else { return };
+        if ui.loading.get() {
+            return;
+        }
+        let value = WEIGHT_NAMES[row.selected() as usize].1;
+        ui.report(ui.store.write(FONT_WEIGHT_KEY, &value.to_string()));
+    });
+
+    // Hành động: áp dụng (theo preset), hoàn tác, lưu preset.
+    let apply_action = gio::SimpleAction::new("apply", Some(glib::VariantTy::STRING));
+    let weak = Rc::downgrade(&ui);
+    apply_action.connect_activate(move |_, name| {
+        if let (Some(ui), Some(name)) = (weak.upgrade(), name.and_then(|n| n.str())) {
+            ui.apply_preset(name);
+        }
+    });
+    let revert_action = gio::SimpleAction::new("revert", None);
+    let weak = Rc::downgrade(&ui);
+    revert_action.connect_activate(move |_, _| {
+        if let Some(ui) = weak.upgrade() {
+            ui.revert();
+        }
+    });
+    let save_action = gio::SimpleAction::new("save-preset", None);
+    let weak = Rc::downgrade(&ui);
+    save_action.connect_activate(move |_, _| {
+        if let Some(ui) = weak.upgrade() {
+            ask_preset_name(&ui);
+        }
+    });
+    window.add_action(&apply_action);
+    window.add_action(&revert_action);
+    window.add_action(&save_action);
+
+    let menu = gio::Menu::new();
+    let presets = gio::Menu::new();
+    for name in preset::list(&ui.dirs) {
+        let item = gio::MenuItem::new(Some(&format!("Áp dụng preset \"{name}\"")), None);
+        item.set_action_and_target_value(Some("win.apply"), Some(&name.to_variant()));
+        presets.append_item(&item);
+    }
+    menu.append_section(None, &presets);
+    let other = gio::Menu::new();
+    other.append(Some("Lưu preset…"), Some("win.save-preset"));
+    other.append(Some("Hoàn tác giao diện"), Some("win.revert"));
+    menu.append_section(None, &other);
+
+    let apply_button = gtk::Button::builder().label("Áp dụng").css_classes(["suggested-action"]).build();
+    apply_button.set_action_name(Some("win.apply"));
+    apply_button.set_action_target_value(Some(&"default".to_variant()));
+    let header = adw::HeaderBar::new();
+    header.set_title_widget(Some(&adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).build()));
+    header.pack_start(&apply_button);
+    header.pack_end(&gtk::MenuButton::builder().icon_name("open-menu-symbolic").menu_model(&menu).build());
+
+    let body = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    body.append(&ui.banner);
+    stack.set_vexpand(true);
+    body.append(&stack);
+    ui.toasts.set_child(Some(&body));
+    let view = adw::ToolbarView::new();
+    view.add_top_bar(&header);
+    view.set_content(Some(&ui.toasts));
+    window.set_content(Some(&view));
+
+    ui.refresh();
+    // Giữ `ui` sống cùng cửa sổ.
+    window.connect_close_request(move |_| {
+        let _keep = &ui;
+        glib::Propagation::Proceed
+    });
+    window.present();
+}
+
+pub fn run() -> glib::ExitCode {
+    let app = adw::Application::builder().application_id(APP_ID).build();
+    app.connect_activate(build);
+    app.run_with_args::<&str>(&[])
+}
