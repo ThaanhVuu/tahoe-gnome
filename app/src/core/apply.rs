@@ -180,13 +180,21 @@ pub fn apply(store: &dyn Store, state_file: &Path, preset: &Preset) -> Result<()
         store.write(&format!("{BMS}{component}/pipeline"), &format!("'{}'", pipeline_id(target)))?;
         store.write(&format!("{BMS}{component}/blur"), "true")?;
     }
+    // Mặc định Blur my Shell làm mờ HÌNH NỀN cho bar và dock ("static blur"), nên chúng
+    // trông đặc và không đổi theo thứ nằm phía sau. Tắt đi để có kính thật.
+    store.write(&format!("{BMS}panel/static-blur"), "false")?;
+    store.write(&format!("{BMS}dash-to-dock/static-blur"), "false")?;
+    store.write(&format!("{BMS}panel/override-background"), "true")?;
+    store.write(&format!("{BMS}panel/force-light-text"), "true")?;
+    store.write(&format!("{BMS}panel/style-panel"), "0")?;
+    store.write(&format!("{BMS}dash-to-dock/style-dash-to-dock"), "0")?;
     store.write(&format!("{BMS}popup/style-popup"), "0")?;
     // Khớp với bo góc 33px của Control Center trong extension/stylesheet.css.
     store.write(&format!("{BMS}popup/quick-settings-corner-radius"), "33")?;
     store.write(FONT_WEIGHT_KEY, &preset.font_weight.to_string())?;
 
-    // Nút cửa sổ bên trái, đủ ba nút: theme vẽ chúng thành đèn giao thông.
-    store.write(BUTTON_LAYOUT_KEY, "'close,minimize,maximize:'")?;
+    // Đủ ba nút cửa sổ, đặt bên phải.
+    store.write(BUTTON_LAYOUT_KEY, "'appmenu:minimize,maximize,close'")?;
     // Dock không tự vẽ nền, để kính của Blur my Shell hiện ra.
     store.write(&format!("{DOCK}transparency-mode"), "'FIXED'")?;
     store.write(&format!("{DOCK}background-opacity"), "0.0")?;
@@ -367,7 +375,13 @@ mod tests {
         s.write(BUTTON_LAYOUT_KEY, "'appmenu:close'").unwrap();
         let before = snapshot_of(&s);
         apply(&s, &file, &Preset::defaults()).unwrap();
-        assert_eq!(s.read(BUTTON_LAYOUT_KEY).unwrap().as_deref(), Some("'close,minimize,maximize:'"));
+        assert_eq!(s.read(BUTTON_LAYOUT_KEY).unwrap().as_deref(), Some("'appmenu:minimize,maximize,close'"));
+        // Kính phải làm mờ thứ nằm sau bar/dock, không phải hình nền.
+        let bms = |k: &str| s.read(&format!("{BMS}{k}")).unwrap();
+        assert_eq!(bms("panel/static-blur").as_deref(), Some("false"));
+        assert_eq!(bms("dash-to-dock/static-blur").as_deref(), Some("false"));
+        assert_eq!(bms("panel/override-background").as_deref(), Some("true"));
+        assert_eq!(bms("panel/force-light-text").as_deref(), Some("true"));
         let dock = |k: &str| s.read(&format!("/org/gnome/shell/extensions/dash-to-dock/{k}")).unwrap();
         assert_eq!(dock("transparency-mode").as_deref(), Some("'FIXED'"));
         assert_eq!(dock("background-opacity").as_deref(), Some("0.0"));

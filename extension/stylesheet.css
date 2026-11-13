@@ -93,17 +93,20 @@ StBoxLayout.quick-settings .quick-settings-grid StButton.quick-slider:active {
     padding: 12px 0 !important;
 }
 
+/* !important là bắt buộc: khối "Kích thước gọn" bên dưới cũng dùng !important cho luật chung
+   `.quick-toggle:ltr > StBoxLayout` (đệm trái 20px), nếu thiếu thì ô đơn lệch 8px so với ô có menu. */
 .quick-settings .quick-settings-grid > .quick-toggle:ltr > StBoxLayout {
-    padding-left: 12px;
-    padding-right: 12px;
+    padding-left: 12px !important;
+    padding-right: 12px !important;
 }
 
 .quick-settings .quick-settings-grid .quick-toggle .quick-toggle-icon {
     background-color: rgba(255, 255, 255, 0.14);
     box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.18);
     border-radius: 9999px;
-    min-width: 40px;
-    min-height: 40px;
+    min-width: 40px !important;
+    min-height: 40px !important;
+    icon-size: 16px;
 }
 
 
