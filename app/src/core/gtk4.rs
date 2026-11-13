@@ -7,7 +7,8 @@ use std::os::unix::fs::symlink;
 use std::path::{Path, PathBuf};
 
 /// Những mục trong `gtk-4.0` của theme được liên kết vào thư mục cấu hình.
-pub const LINKED: [&str; 3] = ["gtk.css", "gtk-dark.css", "assets"];
+/// `windows-assets` chứa ảnh nút cửa sổ mà `gtk.css` tham chiếu.
+pub const LINKED: [&str; 4] = ["gtk.css", "gtk-dark.css", "assets", "windows-assets"];
 
 pub struct Gtk4Paths {
     /// Nơi cài theme, vd `/usr/share/themes`.
@@ -31,7 +32,7 @@ fn is_ours(paths: &Gtk4Paths, dest: &Path) -> bool {
     fs::read_link(dest).is_ok_and(|target| target.starts_with(&paths.themes_root))
 }
 
-/// Trỏ `~/.config/gtk-4.0/{gtk.css,gtk-dark.css,assets}` vào theme.
+/// Trỏ các mục trong `LINKED` của `~/.config/gtk-4.0` vào theme.
 /// File sẵn có của người dùng được giữ nguyên; tên của chúng được trả về.
 pub fn link(paths: &Gtk4Paths, theme: &str) -> io::Result<Vec<String>> {
     let source = paths.themes_root.join(theme).join("gtk-4.0");
@@ -48,7 +49,10 @@ pub fn link(paths: &Gtk4Paths, theme: &str) -> io::Result<Vec<String>> {
             skipped.push(name.to_string());
             continue;
         }
-        symlink(source.join(name), &dest)?;
+        // Theme không có mục này thì bỏ qua, không để lại liên kết hỏng.
+        if source.join(name).exists() {
+            symlink(source.join(name), &dest)?;
+        }
     }
     Ok(skipped)
 }
@@ -91,11 +95,27 @@ mod tests {
     fn link_creates_three_symlinks_into_the_theme() {
         let d = dirs();
         assert!(link(&d.paths, "MacTahoe-Dark-solid").unwrap().is_empty());
-        for name in LINKED {
+        for name in ["gtk.css", "gtk-dark.css", "assets"] {
             let dest = d.paths.config.join(name);
             assert!(dest.symlink_metadata().unwrap().file_type().is_symlink(), "{name}");
         }
         assert_eq!(fs::read_to_string(d.paths.config.join("gtk.css")).unwrap(), "MacTahoe-Dark-solid");
+    }
+
+    #[test]
+    fn link_includes_windows_assets_and_skips_what_the_theme_lacks() {
+        // gtk.css của theme lấy ảnh nút cửa sổ từ windows-assets/: thiếu liên kết này thì nút vô hình.
+        let d = dirs();
+        let dark = d.paths.themes_root.join("MacTahoe-Dark-solid/gtk-4.0");
+        fs::create_dir_all(dark.join("windows-assets")).unwrap();
+        assert!(LINKED.contains(&"windows-assets"));
+        link(&d.paths, "MacTahoe-Dark-solid").unwrap();
+        assert!(d.paths.config.join("windows-assets").is_dir());
+
+        // Theme Light trong test không có windows-assets: không được để lại liên kết hỏng.
+        link(&d.paths, "MacTahoe-Light-solid").unwrap();
+        assert!(d.paths.config.join("windows-assets").symlink_metadata().is_err());
+        assert!(d.paths.config.join("assets").is_dir());
     }
 
     #[test]
