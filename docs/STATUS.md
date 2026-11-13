@@ -6,8 +6,8 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 
 **Giai đoạn:** đang triển khai kế hoạch 0.1 (thực thi trong một phiên, không dùng agent phụ).
 **Kế hoạch:** `docs/superpowers/plans/2026-11-13-tahoe-glass-0.1.md` (10 task, đánh dấu tiến độ bằng ô `- [ ]` trong file đó).
-**Đang làm:** Task 8 (extension và schema).
-**Việc kế tiếp:** Task 3.
+**Đang làm:** Task 10, bước 3: chờ người dùng cài gói và đăng nhập lại.
+**Việc kế tiếp:** sau khi người dùng cài `tahoe-glass-git-*.pkg.tar.zst` (ở gốc kho, không vào git) bằng `sudo pacman -U` và đăng nhập lại: chạy `tahoe-glass apply`, rồi làm các bước kiểm còn nợ: Task 8 bước 2-3 (extension ACTIVE, không có JS ERROR, CSS động), Task 9 bước 2 (kéo thanh trượt thấy đổi), Task 10 bước 4 (apply/revert trên máy thật). Cuối cùng rà soát toàn nhánh.
 **Sổ tiến độ máy đọc:** `.superpowers/sdd/2026-11-13-tahoe-glass-0.1/progress.md` (không vào git).
 
 ## Trạng thái máy
@@ -44,14 +44,17 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 - [x] Task 5: `store.rs` với `Store`, `FakeStore`, `DconfStore` (7 test + 1 test dconf thật).
 - [x] Task 6: `apply.rs` với apply/revert/warnings/read_values/write_values (12 test).
 - [x] Task 7: dòng lệnh `cli.rs` (apply, revert, show, set, weight, preset; 17 test tích hợp).
+- [x] Task 8: extension + schema đã viết, schema biên dịch được. **Chưa kiểm khi chạy thật.**
+- [x] Task 9: cửa sổ libadwaita build được, mở 5 giây không lỗi. **Chưa kiểm kéo thanh trượt trên máy đã apply.**
+- [x] Task 10 bước 1-2: `PKGBUILD` build ra gói, `check()` chạy 69 test qua.
 
 ## Chưa làm
 
-- [ ] `app/core`: params, pipelines, preset, apply (có test).
-- [ ] `extension/`: CSS + extension.js.
-- [ ] `app/ui`: cửa sổ libadwaita.
-- [ ] `PKGBUILD`, cài thử trên máy.
-- [ ] Người dùng đăng lên AUR.
+- [ ] Người dùng cài gói, đăng nhập lại (cần mật khẩu sudo).
+- [ ] Kiểm khi chạy thật: Task 8 bước 2-3, Task 9 bước 2, Task 10 bước 4.
+- [ ] Xem hai rủi ro ở "Kết quả kiểm chứng": theme *solid* có che kính không; Dash to Dock 106 có bật được trên GNOME 51 không.
+- [ ] Rà soát toàn nhánh.
+- [ ] Người dùng tạo kho công khai, sửa `url` trong `PKGBUILD` (đang là `CHANGE-ME`), đăng lên AUR.
 
 ## Quyết định
 
@@ -62,6 +65,9 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 | 2026-11-13 | Phụ thuộc Blur my Shell ≥ 78 | Người dùng chấp nhận, miễn cài một lệnh kéo theo hết |
 | 2026-11-13 | Bỏ `edge_size`, `rim_width`, `shadow` khỏi giao diện chỉnh | Gần như không có tác dụng (xem `AGENTS.md`) |
 | 2026-11-13 | App đọc/ghi dconf bằng lệnh `dconf`, không nạp schema của Blur my Shell | Ít điểm hỏng hơn; lệch khỏi spec 5.1, Task 1 sẽ sửa spec |
+| 2026-11-13 | Bật/tắt extension bằng cách sửa khoá `enabled-extensions`, không gọi `gnome-extensions` | Lệnh đó từ chối extension mà shell chưa nạp (vừa cài trên Wayland) |
+| 2026-11-13 | `apply` đặt `disable-user-extensions = false` | Sau khi shell crash, GNOME tắt mọi extension; không bật lại thì apply như không có tác dụng |
+| 2026-11-13 | Crate tách thành lib + bin | Để `tests/cli.rs` gọi được |
 | 2026-11-13 | Tên `tahoe-glass` (tạm) | Người viết đặt, người dùng chưa xác nhận |
 
 ## Vấn đề đang treo
@@ -82,3 +88,4 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 - 2026-11-13: Task 5: `store.rs` với `Store`, `FakeStore`, `DconfStore` (7 test + 1 test dconf thật).
 - 2026-11-13: Task 6: `apply.rs` với apply/revert/warnings/read_values/write_values (12 test).
 - 2026-11-13: Task 7: dòng lệnh `cli.rs` (apply, revert, show, set, weight, preset; 17 test tích hợp).
+- 2026-11-13: Task 8-10 (phần không cần đăng nhập lại) xong. Sửa lỗi `.gitignore` che `app/src` (các commit Task 2-7 thiếu mã nguồn; HEAD đầy đủ). Gói build được. Build thử: `TAHOE_GLASS_SRC="file://$PWD" makepkg -f` trong một thư mục chứa bản chép `PKGBUILD`.
