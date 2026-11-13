@@ -1,0 +1,61 @@
+{
+  "glass": {
+    "params": {
+      "blur_radius": 8,
+      "strength": 1,
+      "reach": 0,
+      "falloff": 5,
+      "refraction_style": 1,
+      "rgb_fringing": 0.6,
+      "backdrop_zoom": 1.12,
+      "gloss": 1,
+      "specular_strength": 1,
+      "fresnel_angle": -45,
+      "fresnel_width": 6,
+      "edge_glow": 0.5,
+      "edge_shadow": 0.7,
+      "tint": 0,
+      "brightness": 1,
+      "contrast": 1,
+      "contrast_center": 0.5,
+      "brightness_shift": 0,
+      "saturation": 1.4
+    },
+    "tint_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "bar": {
+    "params": {
+      "blur_radius": 8,
+      "strength": 1,
+      "reach": 0,
+      "falloff": 12,
+      "refraction_style": 1,
+      "rgb_fringing": 0.25,
+      "backdrop_zoom": 1.05,
+      "gloss": 1,
+      "specular_strength": 1,
+      "fresnel_angle": -45,
+      "fresnel_width": 3.5,
+      "edge_glow": 0.5,
+      "edge_shadow": 0.7,
+      "tint": 0,
+      "brightness": 1,
+      "contrast": 1,
+      "contrast_center": 0.5,
+      "brightness_shift": 0,
+      "saturation": 1.1
+    },
+    "tint_color": [
+      1.0,
+      1.0,
+      1.0,
+      1.0
+    ]
+  },
+  "font_weight": 600
+}

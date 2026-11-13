@@ -187,6 +187,21 @@ pub fn upsert(all: &Variant, t: Target, values: &PipelineValues) -> Variant {
     Variant::array_from_iter_with_type(entry_ty, entries)
 }
 
+/// Thêm những pipeline có trong `defaults` mà `all` thiếu. Blur my Shell coi cả khoá là hỏng
+/// (và bỏ qua mọi pipeline trong đó) nếu thiếu `pipeline_default`.
+pub fn with_defaults(all: &Variant, defaults: &Variant) -> Variant {
+    let have = pipeline_ids(all);
+    let missing: Vec<Variant> = defaults
+        .iter()
+        .filter(|entry| entry.child_value(0).str().is_some_and(|id| !have.iter().any(|h| h == id)))
+        .collect();
+    if missing.is_empty() {
+        return all.clone();
+    }
+    let entry_ty = VariantTy::new(ENTRY_TYPE).expect("valid type");
+    Variant::array_from_iter_with_type(entry_ty, missing.into_iter().chain(all.iter()))
+}
+
 /// `None` nếu pipeline của mình chưa tồn tại (chưa `apply`).
 pub fn read(all: &Variant, t: Target) -> Option<PipelineValues> {
     let fx = effects(&pipeline(all, pipeline_id(t))?);
@@ -345,5 +360,19 @@ mod tests {
     fn read_missing_pipeline_is_none() {
         assert_eq!(read(&parse(SAMPLE).unwrap(), Target::Glass), None);
         assert_eq!(read(&empty(), Target::Bar), None);
+    }
+
+    #[test]
+    fn with_defaults_adds_missing_pipelines_and_keeps_existing() {
+        let defaults = parse("{'pipeline_default': {'name': <'Default'>, 'effects': <@av []>}, 'pipeline_x': {'name': <'Stock X'>, 'effects': <@av []>}}").unwrap();
+        let mine = upsert(&parse("{'pipeline_x': {'name': <'My X'>, 'effects': <@av []>}}").unwrap(), Target::Glass, &sample_values());
+        let merged = with_defaults(&mine, &defaults);
+        let mut ids = pipeline_ids(&merged);
+        ids.sort();
+        assert_eq!(ids, ["pipeline_default", "pipeline_tahoe_glass", "pipeline_x"]);
+        assert_eq!(str_of(&pipeline(&merged, "pipeline_x").unwrap(), "name"), "My X");
+        assert_eq!(read(&merged, Target::Glass), Some(sample_values()));
+        // Đã đủ thì không đổi gì.
+        assert_eq!(print(&with_defaults(&merged, &defaults)), print(&merged));
     }
 }

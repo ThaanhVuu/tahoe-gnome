@@ -13,6 +13,7 @@ use super::store::{Store, StoreError, DISABLED_KEY, ENABLED_KEY};
 use super::values::{PipelineValues, Preset};
 
 pub const BMS: &str = "/org/gnome/shell/extensions/blur-my-shell/";
+const BMS_SCHEMA: &str = "org.gnome.shell.extensions.blur-my-shell";
 pub const OWN_DIR: &str = "/org/gnome/shell/extensions/tahoe-glass/";
 pub const FONT_WEIGHT_KEY: &str = "/org/gnome/shell/extensions/tahoe-glass/font-weight";
 pub const SHELL_THEME_KEY: &str = "/org/gnome/shell/extensions/user-theme/name";
@@ -99,6 +100,14 @@ fn missing_packages(store: &dyn Store) -> Vec<String> {
 pub fn warnings(store: &dyn Store) -> Vec<String> {
     let mut out: Vec<String> =
         missing_packages(store).into_iter().map(|pkg| format!("Chưa cài gói {pkg}.")).collect();
+    let stored = store.read(&format!("{BMS}pipelines")).ok().flatten();
+    if stored.and_then(|t| pipelines::parse(&t).ok()).is_some_and(|all| pipelines::pipeline(&all, "pipeline_default").is_none()) {
+        out.push(
+            "Cấu hình Blur my Shell thiếu pipeline_default nên nó đang bỏ qua mọi thông số kính. \
+             Bấm Áp dụng (hoặc chạy một lệnh `tahoe-glass set`) để sửa."
+                .to_string(),
+        );
+    }
     if store.read(USER_EXT_OFF_KEY).ok().flatten().as_deref() == Some("true") {
         out.push(
             "GNOME đang tắt mọi extension (disable-user-extensions = true, thường do shell vừa crash). \
@@ -118,9 +127,21 @@ pub fn theme_name(store: &dyn Store) -> &'static str {
     }
 }
 
+/// Danh sách pipeline hiện có, luôn kèm các pipeline mặc định của Blur my Shell.
+/// Khoá chưa đặt (máy mới) thì bắt đầu từ mặc định của schema, không phải từ rỗng.
 fn all_pipelines(store: &dyn Store) -> Result<glib::Variant, ApplyError> {
-    let text = store.read(&format!("{BMS}pipelines"))?.unwrap_or_default();
-    Ok(pipelines::parse(&text)?)
+    let defaults = match store.schema_default(BMS_SCHEMA, "pipelines") {
+        Some(text) => Some(pipelines::parse(&text)?),
+        None => None,
+    };
+    let all = match store.read(&format!("{BMS}pipelines"))? {
+        Some(text) => pipelines::parse(&text)?,
+        None => defaults.clone().unwrap_or(pipelines::parse("")?),
+    };
+    Ok(match defaults {
+        Some(defaults) => pipelines::with_defaults(&all, &defaults),
+        None => all,
+    })
 }
 
 pub fn read_values(store: &dyn Store, t: Target) -> Result<PipelineValues, ApplyError> {
@@ -464,5 +485,48 @@ mod tests {
         let s = ready_store();
         assert!(matches!(write_preset(&s, &Preset::defaults()), Err(ApplyError::NotApplied)));
         assert!(s.log.borrow().is_empty());
+    }
+
+    /// Mặc định của schema Blur my Shell, rút gọn: thứ `gsettings get` trả về trên máy mới.
+    const BMS_DEFAULT: &str = "{'pipeline_default': {'name': <'Default'>, 'effects': <@av []>}, 'pipeline_default_light': {'name': <'Light'>, 'effects': <@av []>}}";
+
+    fn fresh_store() -> FakeStore {
+        let s = ready_store();
+        s.reset(&format!("{BMS}pipelines")).unwrap();
+        s.defaults.borrow_mut().insert(format!("{BMS_SCHEMA} pipelines"), BMS_DEFAULT.to_string());
+        s.log.borrow_mut().clear();
+        s
+    }
+
+    #[test]
+    fn apply_on_fresh_machine_keeps_blur_my_shell_default_pipelines() {
+        // Blur my Shell coi cả khoá là hỏng nếu thiếu pipeline_default, rồi bỏ qua pipeline của mình.
+        let (s, (_t, file)) = (fresh_store(), state());
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        let written = s.read(&format!("{BMS}pipelines")).unwrap().unwrap();
+        for id in ["pipeline_default", "pipeline_default_light", "pipeline_tahoe_glass", "pipeline_tahoe_bar"] {
+            assert!(written.contains(id), "thiếu {id}");
+        }
+    }
+
+    #[test]
+    fn write_values_repairs_a_pipelines_key_that_lost_the_defaults() {
+        let s = fresh_store();
+        // Trạng thái hỏng do bản cũ ghi ra: chỉ có pipeline của mình.
+        let broken = pipelines::upsert(&pipelines::parse("").unwrap(), Target::Glass, &PipelineValues::defaults());
+        let broken = pipelines::upsert(&broken, Target::Bar, &PipelineValues::defaults());
+        s.write(&format!("{BMS}pipelines"), &pipelines::print(&broken)).unwrap();
+        write_values(&s, Target::Glass, &PipelineValues::defaults()).unwrap();
+        assert!(s.read(&format!("{BMS}pipelines")).unwrap().unwrap().contains("pipeline_default"));
+    }
+
+    #[test]
+    fn warnings_report_pipelines_missing_the_default() {
+        let s = fresh_store();
+        let broken = pipelines::upsert(&pipelines::parse("").unwrap(), Target::Glass, &PipelineValues::defaults());
+        s.write(&format!("{BMS}pipelines"), &pipelines::print(&broken)).unwrap();
+        assert!(warnings(&s).iter().any(|w| w.contains("pipeline_default")));
+        write_values(&s, Target::Glass, &PipelineValues::defaults()).unwrap();
+        assert!(!warnings(&s).iter().any(|w| w.contains("pipeline_default")));
     }
 }

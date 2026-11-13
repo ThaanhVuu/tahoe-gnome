@@ -194,7 +194,7 @@ fn preset_save_then_load_restores_values() {
     assert!(line_for(&out, "[glass]", "reach").contains("77"));
     assert_eq!(e.store.read(FONT_WEIGHT_KEY).unwrap().as_deref(), Some("900"));
     let (_, list, _) = tg(&e, &["preset", "list"]);
-    assert_eq!(list.lines().collect::<Vec<_>>(), ["default", "mine"]);
+    assert_eq!(list.lines().collect::<Vec<_>>(), ["classic", "default", "mine"]);
 }
 
 #[test]
@@ -203,7 +203,7 @@ fn preset_delete_removes_saved_and_refuses_builtin() {
     assert_eq!(tg(&e, &["preset", "save", "mine"]).0, 0);
     assert_eq!(tg(&e, &["preset", "delete", "mine"]).0, 0);
     let (_, list, _) = tg(&e, &["preset", "list"]);
-    assert_eq!(list.lines().collect::<Vec<_>>(), ["default"]);
+    assert_eq!(list.lines().collect::<Vec<_>>(), ["classic", "default"]);
     let (code, _, err) = tg(&e, &["preset", "delete", "default"]);
     assert_eq!(code, 1);
     assert!(!err.is_empty());

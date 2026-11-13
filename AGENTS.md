@@ -73,6 +73,21 @@ Khi thêm, đổi tên hoặc chuyển file, cập nhật `docs/CODEMAP.md` tron
   `StBoxLayout.quick-settings .quick-settings-grid StButton.quick-slider`.
 - **`style-popup` của Blur my Shell phải là 0.** Giá trị 3 phủ nền đặc lên popup
   và kính không còn theo thông số.
+- **Khoá `pipelines` của Blur my Shell phải luôn có `pipeline_default`.** Thiếu là nó coi cả khoá
+  hỏng và lặng lẽ vẽ mọi thứ bằng pipeline mặc định (blur 30, sáng 0.6): mọi thông số của mình
+  "không ăn". Dấu hiệu trong log: `invalid pipelines setting ... default pipeline is missing` và
+  `pipeline "pipeline_tahoe_glass" not found`. Khi kính trông sai, xem
+  `journalctl --user -b | grep "Blur my Shell"` TRƯỚC TIÊN.
+- **Blur my Shell mặc định `static-blur = true` cho panel và dash-to-dock:** làm mờ hình nền chứ
+  không phải thứ phía sau, nên bar/dock trông đặc. `apply` phải tắt.
+- **Gói AUR `mactahoe-gtk-theme` dựng với `-HD -o solid`:** cỡ lớn (đệm x1.5) và nền đặc. Khối
+  "Kích thước gọn" trong `extension/stylesheet.css` bù lại phần kích thước.
+- **App GTK4/libadwaita chỉ nhận theme qua `~/.config/gtk-4.0`,** và `gtk.css` của theme lấy ảnh
+  nút cửa sổ từ `windows-assets/`. Thiếu liên kết đó thì nút vô hình.
+- **`dconf read` không thấy giá trị mặc định của bản phân phối** (vd `color-scheme` trên CachyOS).
+  Cần giá trị hiệu dụng thì hỏi `gsettings`/`gio::Settings`.
+- **App là một tiến trình duy nhất (GApplication).** Cài bản mới mà cửa sổ cũ còn mở thì vẫn là
+  bản cũ; phải thoát hẳn.
 - **Fish shell hiểu `( )` là lệnh.** Giá trị màu phải đặt trong nháy.
 - **Khi GNOME Shell crash, GNOME tự đặt `disable-user-extensions = true`.**
   Triệu chứng: mọi chỉnh sửa "mất hiệu lực". Kiểm tra khoá này trước tiên.

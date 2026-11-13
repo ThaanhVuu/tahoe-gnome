@@ -153,6 +153,20 @@ mod tests {
     }
 
     #[test]
+    fn every_shipped_preset_loads() {
+        let d = shipped();
+        let names = list(&d);
+        assert!(names.contains(&"classic".to_string()) && names.contains(&"default".to_string()));
+        for name in names {
+            load(&d, &name).unwrap_or_else(|e| panic!("{name}: {e}"));
+        }
+        // "classic" là bộ khúc xạ gốc người dùng thích: thấu kính Snell, tán sắc mạnh.
+        let classic = load(&d, "classic").unwrap();
+        assert_eq!(classic.glass.get("refraction_style"), 1.0);
+        assert_eq!(classic.glass.get("rgb_fringing"), 0.6);
+    }
+
+    #[test]
     fn roundtrip_save_load() {
         let (_t, d) = dirs();
         let mut p = Preset::defaults();

@@ -49,6 +49,8 @@ pub trait Store {
     /// Hệ thống đang ở chế độ tối. Phải tính cả giá trị mặc định của bản phân phối,
     /// nên không đọc thẳng dconf được (dconf chỉ có giá trị người dùng tự đặt).
     fn prefers_dark(&self) -> bool;
+    /// Giá trị mặc định của một khoá theo schema đã cài (văn bản GVariant), nếu có schema đó.
+    fn schema_default(&self, schema: &str, key: &str) -> Option<String>;
 
     fn enabled_extensions(&self) -> Result<Vec<String>, StoreError> {
         parse_list(ENABLED_KEY, self.read(ENABLED_KEY)?)
@@ -88,6 +90,8 @@ pub struct FakeStore {
     pub values: RefCell<BTreeMap<String, String>>,
     pub installed: RefCell<BTreeSet<String>>,
     pub dark: Cell<bool>,
+    /// Mặc định của schema, khoá là "<schema> <key>".
+    pub defaults: RefCell<BTreeMap<String, String>>,
     /// Mỗi lần ghi/xoá thêm một dòng, để test kiểm thứ tự thao tác.
     pub log: RefCell<Vec<String>>,
 }
@@ -136,6 +140,10 @@ impl Store for FakeStore {
 
     fn prefers_dark(&self) -> bool {
         self.dark.get()
+    }
+
+    fn schema_default(&self, schema: &str, key: &str) -> Option<String> {
+        self.defaults.borrow().get(&format!("{schema} {key}")).cloned()
     }
 }
 
@@ -199,6 +207,16 @@ impl Store for DconfStore {
             .args(["get", "org.gnome.desktop.interface", "color-scheme"])
             .output()
             .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("prefer-dark"))
+    }
+
+    fn schema_default(&self, schema: &str, key: &str) -> Option<String> {
+        use gtk::gio::prelude::*;
+        let found = gtk::gio::SettingsSchemaSource::default()?.lookup(schema, true)?;
+        if !found.has_key(key) {
+            return None;
+        }
+        let value = gtk::gio::Settings::new(schema).default_value(key)?;
+        Some(value.print(true).to_string())
     }
 }
 
