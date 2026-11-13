@@ -1,6 +1,7 @@
 /reference/
 target/
 *.pkg.tar.zst
+/dist/
 /pkg/
 /src/
 /tahoe-glass/
