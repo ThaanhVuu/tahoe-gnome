@@ -170,6 +170,8 @@ pub fn apply(store: &dyn Store, state_file: &Path, preset: &Preset) -> Result<()
         store.write(&format!("{BMS}{component}/blur"), "true")?;
     }
     store.write(&format!("{BMS}popup/style-popup"), "0")?;
+    // Khớp với bo góc 33px của Control Center trong extension/stylesheet.css.
+    store.write(&format!("{BMS}popup/quick-settings-corner-radius"), "33")?;
     store.write(FONT_WEIGHT_KEY, &preset.font_weight.to_string())?;
     Ok(())
 }
@@ -306,6 +308,7 @@ mod tests {
         assert_eq!(get("panel/pipeline").as_deref(), Some("'pipeline_tahoe_bar'"));
         assert_eq!(get("dash-to-dock/pipeline").as_deref(), Some("'pipeline_tahoe_bar'"));
         assert_eq!(get("popup/style-popup").as_deref(), Some("0"));
+        assert_eq!(get("popup/quick-settings-corner-radius").as_deref(), Some("33"));
         for c in ["popup", "panel", "dash-to-dock"] {
             assert_eq!(get(&format!("{c}/blur")).as_deref(), Some("true"));
         }
