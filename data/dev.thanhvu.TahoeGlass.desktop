@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Tahoe Glass
+Comment=Tune the liquid glass look of GNOME Shell
+Comment[vi]=Chỉnh giao diện kính liquid glass của GNOME Shell
+Exec=tahoe-glass
+Icon=dev.thanhvu.TahoeGlass
+Terminal=false
+Categories=Settings;GNOME;GTK;
+Keywords=glass;blur;theme;tahoe;
+StartupNotify=true
