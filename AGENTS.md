@@ -10,6 +10,7 @@ Shell nhỏ chỉ chứa CSS. Kính do Blur my Shell (≥ 78) vẽ; dự án nà
 
 - Thiết kế đầy đủ: `docs/superpowers/specs/2026-11-13-tahoe-glass-design.md`
 - Tiến độ và việc tiếp theo: `docs/STATUS.md`
+- Bản đồ code (sửa gì ở file nào): `docs/CODEMAP.md`
 - Kế hoạch triển khai 0.1: `docs/superpowers/plans/2026-11-13-tahoe-glass-0.1.md`
 - Kế hoạch dài hạn (bỏ phụ thuộc): `docs/roadmap-c-standalone.md`
 
@@ -27,11 +28,11 @@ Shell nhỏ chỉ chứa CSS. Kính do Blur my Shell (≥ 78) vẽ; dự án nà
 | `extension/` | Extension `tahoe-glass@thanhvu.dev`: `stylesheet.css`, `extension.js`, `metadata.json` |
 | `data/` | Schema GSettings, `.desktop`, icon, preset có sẵn |
 | `PKGBUILD` | Gói `tahoe-glass-git` |
+| `scripts/build-package.sh` | Build gói ra `dist/` (không vào git) |
 | `docs/` | Thiết kế, tiến độ, lộ trình |
 | `reference/` | **Không nằm trong git.** Bản chép bộ cũ để tham khảo (xem dưới) |
 
-Các thư mục `app/`, `extension/`, `data/` chưa tồn tại cho tới khi kế hoạch
-triển khai bắt đầu; xem `docs/STATUS.md`.
+Khi thêm, đổi tên hoặc chuyển file, cập nhật `docs/CODEMAP.md` trong cùng commit.
 
 ## `reference/` có gì
 
