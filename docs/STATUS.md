@@ -6,8 +6,8 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 
 **Giai đoạn:** đang triển khai kế hoạch 0.1 (thực thi trong một phiên, không dùng agent phụ).
 **Kế hoạch:** `docs/superpowers/plans/2026-11-13-tahoe-glass-0.1.md` (10 task, đánh dấu tiến độ bằng ô `- [ ]` trong file đó).
-**Đang làm:** Task 10, bước 3: chờ người dùng cài gói và đăng nhập lại.
-**Việc kế tiếp:** sau khi người dùng cài `tahoe-glass-git-*.pkg.tar.zst` (ở gốc kho, không vào git) bằng `sudo pacman -U` và đăng nhập lại: chạy `tahoe-glass apply`, rồi làm các bước kiểm còn nợ: Task 8 bước 2-3 (extension ACTIVE, không có JS ERROR, CSS động), Task 9 bước 2 (kéo thanh trượt thấy đổi), Task 10 bước 4 (apply/revert trên máy thật). Cuối cùng rà soát toàn nhánh.
+**Đang làm:** chờ người dùng cài lại gói `r13` (ô nhập số, bỏ pill trên bar) và xem kết quả.
+**Việc kế tiếp:** (1) xử lý Dash to Dock báo ERROR trên GNOME 51; (2) kiểm Task 9 bước 2 và Task 10 bước 4 (`revert`) trên máy thật; (3) rà soát toàn nhánh.
 **Sổ tiến độ máy đọc:** `.superpowers/sdd/2026-11-13-tahoe-glass-0.1/progress.md` (không vào git).
 
 ## Trạng thái máy
@@ -50,6 +50,8 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 
 ## Chưa làm
 
+- [ ] **Dash to Dock 106 ở trạng thái ERROR trên GNOME 51** (rủi ro 2 đã thành thật). Dock không hiện. Cần chọn: đổi sang bản `-git`, hoặc cho dock thành tuỳ chọn trong `apply`.
+
 - [ ] Người dùng cài gói, đăng nhập lại (cần mật khẩu sudo).
 - [ ] Kiểm khi chạy thật: Task 8 bước 2-3, Task 9 bước 2, Task 10 bước 4.
 - [ ] Xem hai rủi ro ở "Kết quả kiểm chứng": theme *solid* có che kính không; Dash to Dock 106 có bật được trên GNOME 51 không.
@@ -89,3 +91,5 @@ Cập nhật ngay khi xong mỗi bước. Agent mới: đọc file này trước
 - 2026-11-13: Task 6: `apply.rs` với apply/revert/warnings/read_values/write_values (12 test).
 - 2026-11-13: Task 7: dòng lệnh `cli.rs` (apply, revert, show, set, weight, preset; 17 test tích hợp).
 - 2026-11-13: Task 8-10 (phần không cần đăng nhập lại) xong. Sửa lỗi `.gitignore` che `app/src` (các commit Task 2-7 thiếu mã nguồn; HEAD đầy đủ). Gói build được. Build thử: `TAHOE_GLASS_SRC="file://$PWD" makepkg -f` trong một thư mục chứa bản chép `PKGBUILD`.
+- 2026-11-13: người dùng đã cài gói r11 và `apply`. Kiểm thật: extension `tahoe-glass` ACTIVE, 0 JS ERROR, CSS động có mặt (Task 8 bước 2-3 đạt). Blur my Shell ACTIVE. Dash to Dock ERROR.
+- 2026-11-13: theo yêu cầu người dùng: thêm ô nhập số cạnh thanh trượt (chung `gtk::Adjustment`); thêm CSS bỏ nền pill của `#panel .panel-button` do theme *solid* vẽ. Gói r13 đã build, chờ cài.
