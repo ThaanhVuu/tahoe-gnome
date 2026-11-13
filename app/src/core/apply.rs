@@ -198,6 +198,7 @@ pub fn apply(store: &dyn Store, state_file: &Path, preset: &Preset) -> Result<()
     for t in Target::ALL {
         all = pipelines::upsert(&all, t, preset.values(t));
     }
+    all = pipelines::upsert_window(&all);
     store.write(&format!("{BMS}pipelines"), &pipelines::print(&all))?;
     for (component, target) in [("popup", Target::Glass), ("panel", Target::Bar), ("dash-to-dock", Target::Bar)] {
         store.write(&format!("{BMS}{component}/pipeline"), &format!("'{}'", pipeline_id(target)))?;
@@ -224,7 +225,7 @@ pub fn apply(store: &dyn Store, state_file: &Path, preset: &Preset) -> Result<()
     store.write(&format!("{BMS}applications/blur"), "true")?;
     store.write(&format!("{BMS}applications/opacity"), "255")?;
     store.write(&format!("{BMS}applications/dynamic-opacity"), "false")?;
-    store.write(&format!("{BMS}applications/pipeline"), &format!("'{}'", pipeline_id(Target::Glass)))?;
+    store.write(&format!("{BMS}applications/pipeline"), &format!("'{}'", pipelines::WINDOW_PIPELINE_ID))?;
     // Khớp với bo góc 33px của Control Center trong extension/stylesheet.css.
     store.write(&format!("{BMS}popup/quick-settings-corner-radius"), "33")?;
     store.write(FONT_WEIGHT_KEY, &preset.font_weight.to_string())?;
@@ -423,7 +424,7 @@ mod tests {
         assert_eq!(bms("applications/whitelist").as_deref(), Some("['org.gnome.Nautilus']"));
         assert_eq!(bms("applications/opacity").as_deref(), Some("255"));
         assert_eq!(bms("applications/dynamic-opacity").as_deref(), Some("false"));
-        assert_eq!(bms("applications/pipeline").as_deref(), Some("'pipeline_tahoe_glass'"));
+        assert_eq!(bms("applications/pipeline").as_deref(), Some("'pipeline_tahoe_window'"));
         let dock = |k: &str| s.read(&format!("/org/gnome/shell/extensions/dash-to-dock/{k}")).unwrap();
         assert_eq!(dock("transparency-mode").as_deref(), Some("'FIXED'"));
         assert_eq!(dock("background-opacity").as_deref(), Some("0.0"));

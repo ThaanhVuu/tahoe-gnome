@@ -44,6 +44,7 @@ extension/stylesheet.css ──► hình dáng Control Center và bar (CSS tĩnh
 | Đổi cách nhận biết chế độ sáng/tối | `app/src/core/store.rs` | `prefers_dark` |
 | Thêm/bớt tab, đổi icon tab | `app/src/ui/mod.rs` | các dòng `add_titled_with_icon` trong `build` |
 | Đổi kiểu sidebar kính, thêm app có sidebar kính | `data/gtk4-overrides.css` và `FILES_APP_ID` trong `app/src/core/apply.rs` | mỗi app phải kể tên riêng (GTK4 không có `:has()`) |
+| Đổi độ mờ, độ sáng của sidebar kính | `app/src/core/pipelines.rs` | `WINDOW_PIPELINE` (cố định, không chỉnh được trong app) |
 | Đổi hộp xác nhận xoá preset | `app/src/ui/mod.rs` | hàm `confirm_delete` |
 | Đổi tên các mức độ đậm chữ | `app/src/cli.rs` | `WEIGHT_NAMES` |
 | Đổi hình dáng ô, thanh trượt trong Control Center | `extension/stylesheet.css` | |
@@ -92,6 +93,7 @@ Mỗi file trong `core/` có test ở cuối file, trong `mod tests`.
 | `PKGBUILD` | Công thức đóng gói |
 | `scripts/dev-shot.sh` | Chụp ảnh giao diện trong một GNOME Shell thử chạy ẩn (xem mục "Nhìn kết quả") |
 | `scripts/devshell/eyes@tahoe.dev/` | Extension chỉ dùng cho shell thử; không đóng gói |
+| `scripts/devshell/files-over-text.sh` | Chụp Files đè lên một terminal đầy chữ, để kiểm sidebar kính trên nền rối |
 | `scripts/build-package.sh` | Build ra `dist/tahoe-glass-<phiên bản>.pkg.tar.zst` |
 
 ## Hai vùng: `glass` và `bar`
@@ -128,7 +130,8 @@ APP=nautilus JS= scripts/dev-shot.sh dist/shots/c.png                 # một ap
 
 Script chạy một GNOME Shell thứ hai, ẩn, với bản sao cấu hình trong thư mục tạm. Nó dùng
 `extension/` và `app/target/debug/tahoe-glass` của kho (không phải bản đã cài), nên sửa CSS hay
-code xong là chụp được ngay. Phiên thật không bị đụng tới.
+code xong là chụp được ngay; preset trong `data/presets/` cũng đè lên preset của bản đã cài. Phiên thật
+không bị đụng tới. Nếu tự đặt `JS`, nhớ gọi `Main.overview.hide()` trước, không thì ảnh là overview.
 
 ## Phiên bản
 

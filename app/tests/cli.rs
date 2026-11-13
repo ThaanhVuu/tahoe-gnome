@@ -64,8 +64,8 @@ fn apply_uses_default_preset() {
     let e = applied();
     let (code, out, _) = tg(&e, &["show"]);
     assert_eq!(code, 0);
-    assert!(line_for(&out, "[glass]", "reach").contains("44"));
-    assert!(line_for(&out, "[bar]", "blur_radius").contains("1.5"));
+    assert!(line_for(&out, "[glass]", "reach").contains("36"));
+    assert!(line_for(&out, "[bar]", "blur_radius").contains("0.5"));
     assert_eq!(e.store.read(FONT_WEIGHT_KEY).unwrap().as_deref(), Some("600"));
 }
 

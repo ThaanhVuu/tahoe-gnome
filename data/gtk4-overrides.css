@@ -3,7 +3,8 @@
    Sửa ở đây rồi build lại app; đừng sửa file đã sinh. */
 
 /* Sidebar kính của Files. Cửa sổ trong suốt ở vùng sidebar, Blur my Shell (mục Applications)
-   làm mờ phía sau; vùng nội dung vẫn đặc để chữ dễ đọc.
+   làm mờ phía sau bằng pipeline riêng `pipeline_tahoe_window` (chỉ mờ, không khúc xạ);
+   vùng nội dung vẫn đặc để chữ dễ đọc.
    GTK4 không có :has(), nên không thể tự nhận ra "cửa sổ nào có sidebar": phải kể tên từng app. */
 .nautilus-window.background {
   background-color: transparent;

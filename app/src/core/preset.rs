@@ -142,12 +142,14 @@ mod tests {
     #[test]
     fn default_preset_file_loads_and_matches_table() {
         let p = load(&shipped(), "default").unwrap();
-        assert_eq!(p.glass.get("reach"), 44.0);
-        assert_eq!(p.glass.get("brightness"), 0.95);
-        assert_eq!(p.bar.get("blur_radius"), 1.5);
-        assert_eq!(p.bar.get("saturation"), 1.15);
-        assert_eq!(p.glass.get("rgb_fringing"), 0.45);
-        assert_eq!(p.glass.get("blur_radius"), 0.5);
+        // Kính trong: không mờ, không tint; chữ đọc được nhờ nén sáng nền.
+        assert_eq!(p.glass.get("blur_radius"), 0.0);
+        assert_eq!(p.glass.get("tint"), 0.0);
+        assert_eq!(p.bar.get("tint"), 0.0);
+        assert_eq!(p.glass.get("reach"), 36.0);
+        assert_eq!(p.glass.get("brightness"), 0.75);
+        assert_eq!(p.glass.get("contrast"), 0.7);
+        assert_eq!(p.bar.get("blur_radius"), 0.5);
         assert_eq!(p.glass.tint_color, [0.12, 0.12, 0.15, 1.0]);
         assert_eq!(p.font_weight, 600);
     }

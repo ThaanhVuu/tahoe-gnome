@@ -28,6 +28,9 @@ cp -r "$repo/scripts/devshell/eyes@tahoe.dev" "$ext/"
 mkdir -p "$ext/tahoe-glass@thanhvu.dev"
 cp "$repo"/extension/* "$ext/tahoe-glass@thanhvu.dev/"
 ln -s "$repo/app/target/debug/tahoe-glass" "$work/bin/tahoe-glass"
+# Preset của kho đè lên preset của bản đã cài (thư mục người dùng được ưu tiên khi nạp).
+mkdir -p "$work/cfg/tahoe-glass/presets"
+cp "$repo"/data/presets/*.json "$work/cfg/tahoe-glass/presets/"
 
 export XDG_CONFIG_HOME="$work/cfg" XDG_DATA_HOME="$work/data" XDG_STATE_HOME="$work/state"
 export XDG_DATA_DIRS=/usr/local/share:/usr/share

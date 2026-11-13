@@ -45,8 +45,8 @@ fn effect_id(t: Target, e: Effect) -> String {
 /// Tham số không hiện trong giao diện nhưng effect vẫn cần (bị bo góc chặn nên cố định).
 fn hidden(t: Target) -> [(&'static str, f64); 3] {
     match t {
-        Target::Glass => [("edge_size", 48.0), ("rim_width", 2.0), ("shadow", 0.0)],
-        Target::Bar => [("edge_size", 20.0), ("rim_width", 1.0), ("shadow", 0.0)],
+        Target::Glass => [("edge_size", 48.0), ("rim_width", 4.0), ("shadow", 0.0)],
+        Target::Bar => [("edge_size", 20.0), ("rim_width", 2.0), ("shadow", 0.0)],
     }
 }
 
@@ -187,8 +187,12 @@ pub fn upsert(all: &Variant, t: Target, values: &PipelineValues) -> Variant {
     }
     let boxed = fx.iter().map(Variant::from_variant);
     dict.insert_value("effects", &Variant::array_from_iter_with_type(VariantTy::VARIANT, boxed));
-    let new_entry = Variant::from_dict_entry(&id.to_variant(), &dict.end());
+    put(all, id, &dict.end())
+}
 
+/// Thay pipeline `id` nếu đã có, không thì thêm vào cuối. Pipeline khác giữ nguyên.
+fn put(all: &Variant, id: &str, body: &Variant) -> Variant {
+    let new_entry = Variant::from_dict_entry(&id.to_variant(), body);
     let mut replaced = false;
     let mut entries: Vec<Variant> = all
         .iter()
@@ -206,6 +210,18 @@ pub fn upsert(all: &Variant, t: Target, values: &PipelineValues) -> Variant {
     }
     let entry_ty = VariantTy::new(ENTRY_TYPE).expect("valid type");
     Variant::array_from_iter_with_type(entry_ty, entries)
+}
+
+/// Pipeline cho nền cửa sổ app (sidebar kính). Cố định, không chỉnh được trong app: chỉ làm mờ
+/// đều. Khúc xạ ở đây cho vệt cầu vồng ở mép cửa sổ và chữ phía sau đọc được xuyên qua sidebar.
+pub const WINDOW_PIPELINE_ID: &str = "pipeline_tahoe_window";
+const WINDOW_PIPELINE: &str = "{'name': <'Tahoe Window'>, 'effects': <[<{'type': <'dual_kawase_blur'>, \
+    'id': <'effect_tahoe_window_blur'>, 'params': <{'unscaled_radius': <60>, 'brightness': <0.8>}>}>]>}";
+
+pub fn upsert_window(all: &Variant) -> Variant {
+    let ty = VariantTy::new("a{sv}").expect("valid type");
+    let body = Variant::parse(Some(ty), WINDOW_PIPELINE).expect("valid literal");
+    put(all, WINDOW_PIPELINE_ID, &body)
 }
 
 /// Thêm những pipeline có trong `defaults` mà `all` thiếu. Blur my Shell coi cả khoá là hỏng
@@ -289,6 +305,18 @@ mod tests {
     }
 
     #[test]
+    fn upsert_window_adds_a_plain_blur_pipeline_and_is_idempotent() {
+        let before = parse(SAMPLE).unwrap();
+        let once = upsert_window(&before);
+        let p = pipeline(&once, WINDOW_PIPELINE_ID).expect("window pipeline");
+        let fx = effects(&p);
+        assert_eq!(fx.len(), 1);
+        assert_eq!(str_of(&fx[0], "type"), "dual_kawase_blur");
+        assert_eq!(pipeline_ids(&once).len(), pipeline_ids(&before).len() + 1);
+        assert_eq!(print(&upsert_window(&once)), print(&once));
+    }
+
+    #[test]
     fn upsert_keeps_other_pipelines_byte_identical() {
         let before = parse(SAMPLE).unwrap();
         let after = upsert(&before, Target::Glass, &sample_values());
@@ -349,7 +377,7 @@ mod tests {
 
     #[test]
     fn fixed_hidden_params_written() {
-        for (t, edge, rim) in [(Target::Glass, 48.0, 2.0), (Target::Bar, 20.0, 1.0)] {
+        for (t, edge, rim) in [(Target::Glass, 48.0, 4.0), (Target::Bar, 20.0, 2.0)] {
             let fx = effects_of(&upsert(&empty(), t, &sample_values()), t);
             assert_eq!(num(&lookup(&fx[1].2, "edge_size").unwrap()), Some(edge));
             assert_eq!(num(&lookup(&fx[1].2, "rim_width").unwrap()), Some(rim));
