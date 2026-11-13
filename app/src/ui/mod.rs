@@ -3,7 +3,6 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::time::Duration;
 
 use adw::prelude::*;
 use gtk::{gio, glib};
@@ -16,8 +15,6 @@ use crate::core::store::{DconfStore, Store};
 use crate::core::values::{check_font_weight, PipelineValues, Preset, DEFAULT_FONT_WEIGHT};
 
 const APP_ID: &str = "dev.thanhvu.TahoeGlass";
-/// Gộp các lần kéo thanh trượt liên tiếp thành một lần ghi.
-const WRITE_DELAY: Duration = Duration::from_millis(50);
 
 struct Ui {
     store: DconfStore,
@@ -34,12 +31,15 @@ struct Ui {
     presets_menu: gio::Menu,
     /// Chỉ hiện khi giao diện chưa được bật.
     enable_button: gtk::Button,
-    /// Nhắc rằng thay đổi có hiệu lực ngay; chỉ hiện khi giao diện đã bật.
+    /// Ghi các thay đổi đang chờ; chỉ hiện khi giao diện đã bật, chỉ bấm được khi có thay đổi.
+    commit_button: gtk::Button,
+    /// "Có thay đổi chưa áp dụng"; chỉ hiện khi có thay đổi.
     hint: gtk::Label,
+    /// Có giá trị trên màn hình chưa được ghi.
+    dirty: Cell<bool>,
     applied: Cell<bool>,
     /// Đang đổ giá trị vào widget: bỏ qua tín hiệu "đã đổi".
     loading: Cell<bool>,
-    pending: RefCell<[Option<glib::SourceId>; 2]>,
 }
 
 fn index(t: Target) -> usize {
@@ -106,7 +106,8 @@ impl Ui {
         self.applied.set(applied);
         self.stack.set_sensitive(applied);
         self.enable_button.set_visible(!applied);
-        self.hint.set_visible(applied);
+        self.commit_button.set_visible(applied);
+        self.set_dirty(false);
         self.rebuild_presets();
         let mut notes = apply::warnings(&self.store);
         if !applied {
@@ -117,19 +118,28 @@ impl Ui {
         self.loading.set(false);
     }
 
-    /// Hẹn ghi giá trị của một vùng sau `WRITE_DELAY`, huỷ lần hẹn trước.
-    fn schedule_write(self: &Rc<Self>, t: Target) {
-        let i = index(t);
-        if let Some(old) = self.pending.borrow_mut()[i].take() {
-            old.remove();
+    fn set_dirty(&self, dirty: bool) {
+        self.dirty.set(dirty);
+        self.commit_button.set_sensitive(dirty);
+        self.hint.set_visible(dirty);
+    }
+
+    /// Bộ số đang hiện trên màn hình (có thể chưa được ghi).
+    fn on_screen(&self) -> Preset {
+        let values = self.values.borrow();
+        Preset {
+            glass: values[0].clone(),
+            bar: values[1].clone(),
+            font_weight: WEIGHT_NAMES[self.weight.selected() as usize].1,
         }
-        let ui = Rc::clone(self);
-        let id = glib::timeout_add_local_once(WRITE_DELAY, move || {
-            ui.pending.borrow_mut()[i] = None;
-            let values = ui.values.borrow()[i].clone();
-            ui.report(apply::write_values(&ui.store, t, &values));
-        });
-        self.pending.borrow_mut()[i] = Some(id);
+    }
+
+    /// Ghi mọi thay đổi đang chờ. Không có gì được ghi trước khi người dùng bấm "Áp dụng".
+    fn commit(&self) {
+        if self.report(apply::write_preset(&self.store, &self.on_screen())).is_some() {
+            self.set_dirty(false);
+            self.toast("Đã áp dụng");
+        }
     }
 
     fn rebuild_presets(&self) {
@@ -170,15 +180,7 @@ impl Ui {
     }
 
     fn save_preset(&self, name: &str) {
-        let values = self.values.borrow();
-        let preset = Preset {
-            glass: values[0].clone(),
-            bar: values[1].clone(),
-            font_weight: WEIGHT_NAMES[self.weight.selected() as usize].1,
-        };
-        let saved = self.report(preset::save(&self.dirs, name, &preset));
-        drop(values);
-        if saved.is_some() {
+        if self.report(preset::save(&self.dirs, name, &self.on_screen())).is_some() {
             self.toast(&format!("Đã lưu preset \"{name}\". Nó nằm trong menu, mục \"Nạp preset\"."));
             self.rebuild_presets();
         }
@@ -209,7 +211,7 @@ fn param_row(ui: &Rc<Ui>, t: Target, spec: &'static ParamSpec) -> adw::ActionRow
         }
         let ok = ui.values.borrow_mut()[index(t)].set(spec.name, adjustment.value()).is_ok();
         if ok {
-            ui.schedule_write(t);
+            ui.set_dirty(true);
         }
     });
     row.add_suffix(&scale);
@@ -232,7 +234,7 @@ fn color_row(ui: &Rc<Ui>, t: Target) -> adw::ActionRow {
         let c = button.rgba();
         ui.values.borrow_mut()[index(t)].tint_color =
             [c.red(), c.green(), c.blue(), c.alpha()].map(|v| (f64::from(v) * 1000.0).round() / 1000.0);
-        ui.schedule_write(t);
+        ui.set_dirty(true);
     });
     row.add_suffix(&button);
     ui.colors.borrow_mut().push((t, button));
@@ -297,10 +299,11 @@ fn build(app: &adw::Application) {
         weight: weight.clone(),
         presets_menu: gio::Menu::new(),
         enable_button: gtk::Button::builder().label("Bật giao diện").css_classes(["suggested-action"]).build(),
-        hint: gtk::Label::builder().label("Thay đổi có hiệu lực ngay").css_classes(["dim-label", "caption"]).build(),
+        commit_button: gtk::Button::builder().label("Áp dụng").css_classes(["suggested-action"]).build(),
+        hint: gtk::Label::builder().label("Có thay đổi chưa áp dụng").css_classes(["dim-label", "caption"]).build(),
+        dirty: Cell::new(false),
         applied: Cell::new(false),
         loading: Cell::new(false),
-        pending: RefCell::new([None, None]),
     });
 
     stack.add_titled(&page(&ui, Target::Glass), Some("glass"), "Popup");
@@ -317,8 +320,8 @@ fn build(app: &adw::Application) {
         if ui.loading.get() {
             return;
         }
-        let value = WEIGHT_NAMES[row.selected() as usize].1;
-        ui.report(ui.store.write(FONT_WEIGHT_KEY, &value.to_string()));
+        let _ = row;
+        ui.set_dirty(true);
     });
 
     // Hành động: bật giao diện, nạp preset, hoàn tác, lưu preset.
@@ -327,6 +330,13 @@ fn build(app: &adw::Application) {
     enable_action.connect_activate(move |_, _| {
         if let Some(ui) = weak.upgrade() {
             ui.enable("default");
+        }
+    });
+    let commit_action = gio::SimpleAction::new("commit", None);
+    let weak = Rc::downgrade(&ui);
+    commit_action.connect_activate(move |_, _| {
+        if let Some(ui) = weak.upgrade() {
+            ui.commit();
         }
     });
     let load_action = gio::SimpleAction::new("load-preset", Some(glib::VariantTy::STRING));
@@ -351,6 +361,7 @@ fn build(app: &adw::Application) {
         }
     });
     window.add_action(&enable_action);
+    window.add_action(&commit_action);
     window.add_action(&load_action);
     window.add_action(&revert_action);
     window.add_action(&save_action);
@@ -363,9 +374,18 @@ fn build(app: &adw::Application) {
     menu.append_section(None, &other);
 
     ui.enable_button.set_action_name(Some("win.enable"));
+    ui.commit_button.connect_clicked({
+        let weak = Rc::downgrade(&ui);
+        move |_| {
+            if let Some(ui) = weak.upgrade() {
+                ui.commit();
+            }
+        }
+    });
     let header = adw::HeaderBar::new();
     header.set_title_widget(Some(&adw::ViewSwitcher::builder().stack(&stack).policy(adw::ViewSwitcherPolicy::Wide).build()));
     header.pack_start(&ui.enable_button);
+    header.pack_start(&ui.commit_button);
     header.pack_start(&ui.hint);
     header.pack_end(&gtk::MenuButton::builder().icon_name("open-menu-symbolic").menu_model(&menu).build());
 

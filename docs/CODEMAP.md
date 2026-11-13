@@ -6,7 +6,7 @@ Muốn sửa gì thì mở file nào. Số dòng là xấp xỉ, tính đến 20
 
 ```
 người dùng
-   │ kéo thanh trượt / gõ lệnh
+   │ chỉnh rồi bấm "Áp dụng" / gõ lệnh
    ▼
 app/src/ui/mod.rs  (cửa sổ)      app/src/cli.rs  (dòng lệnh)
    └──────────────┬───────────────────┘
@@ -37,7 +37,7 @@ extension/stylesheet.css ──► hình dáng Control Center và bar (CSS tĩnh
 | Đổi tham số ẩn (`edge_size`, `rim_width`, `shadow`) | `app/src/core/pipelines.rs` | hàm `hidden` |
 | Đổi tên pipeline tạo trong Blur my Shell | `app/src/core/pipelines.rs` | `pipeline_id`, `display_name` |
 | Đổi chữ, bố cục, nút, menu của cửa sổ | `app/src/ui/mod.rs` | hàm `build`, `page`, `param_row` |
-| Đổi độ trễ ghi khi kéo thanh trượt | `app/src/ui/mod.rs` | `WRITE_DELAY` |
+| Đổi việc xảy ra khi bấm "Áp dụng" | `app/src/ui/mod.rs` | hàm `commit` (gọi `apply::write_preset`) |
 | Thêm, đổi lệnh dòng lệnh hoặc câu thông báo | `app/src/cli.rs` | enum `Command`, hàm `execute` |
 | Đổi tên các mức độ đậm chữ | `app/src/cli.rs` | `WEIGHT_NAMES` |
 | Đổi hình dáng ô, thanh trượt trong Control Center | `extension/stylesheet.css` | |
