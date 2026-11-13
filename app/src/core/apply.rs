@@ -17,6 +17,8 @@ pub const OWN_DIR: &str = "/org/gnome/shell/extensions/tahoe-glass/";
 pub const FONT_WEIGHT_KEY: &str = "/org/gnome/shell/extensions/tahoe-glass/font-weight";
 pub const SHELL_THEME_KEY: &str = "/org/gnome/shell/extensions/user-theme/name";
 pub const USER_EXT_OFF_KEY: &str = "/org/gnome/shell/disable-user-extensions";
+pub const BUTTON_LAYOUT_KEY: &str = "/org/gnome/desktop/wm/preferences/button-layout";
+const DOCK: &str = "/org/gnome/shell/extensions/dash-to-dock/";
 const INTERFACE: &str = "/org/gnome/desktop/interface/";
 
 pub const EXT_UUIDS: [&str; 4] = [
@@ -39,7 +41,7 @@ const THEME_LIGHT: &str = "MacTahoe-Light-solid";
 const ICON_THEME: &str = "MacTahoe";
 
 /// Thư mục dconf được lưu và khôi phục nguyên khối.
-const SAVED_DIRS: [&str; 3] = [BMS, "/org/gnome/shell/extensions/dash-to-dock/", OWN_DIR];
+const SAVED_DIRS: [&str; 3] = [BMS, DOCK, OWN_DIR];
 
 fn saved_keys() -> Vec<String> {
     let mut keys = vec![
@@ -47,6 +49,7 @@ fn saved_keys() -> Vec<String> {
         DISABLED_KEY.to_string(),
         USER_EXT_OFF_KEY.to_string(),
         SHELL_THEME_KEY.to_string(),
+        BUTTON_LAYOUT_KEY.to_string(),
     ];
     keys.extend(["gtk-theme", "icon-theme", "cursor-theme", "font-name"].map(|k| format!("{INTERFACE}{k}")));
     keys
@@ -106,6 +109,15 @@ pub fn warnings(store: &dyn Store) -> Vec<String> {
     out
 }
 
+/// Theme hợp với chế độ sáng/tối hiện tại của hệ thống.
+pub fn theme_name(store: &dyn Store) -> &'static str {
+    if store.prefers_dark() {
+        THEME_DARK
+    } else {
+        THEME_LIGHT
+    }
+}
+
 fn all_pipelines(store: &dyn Store) -> Result<glib::Variant, ApplyError> {
     let text = store.read(&format!("{BMS}pipelines"))?.unwrap_or_default();
     Ok(pipelines::parse(&text)?)
@@ -155,8 +167,7 @@ pub fn apply(store: &dyn Store, state_file: &Path, preset: &Preset) -> Result<()
         store.enable_extension(uuid)?;
     }
 
-    let dark = store.read(&format!("{INTERFACE}color-scheme"))?.as_deref() == Some("'prefer-dark'");
-    let theme = if dark { THEME_DARK } else { THEME_LIGHT };
+    let theme = theme_name(store);
     store.write(&format!("{INTERFACE}gtk-theme"), &format!("'{theme}'"))?;
     store.write(&format!("{INTERFACE}icon-theme"), &format!("'{ICON_THEME}'"))?;
     store.write(SHELL_THEME_KEY, &format!("'{theme}'"))?;
@@ -173,6 +184,12 @@ pub fn apply(store: &dyn Store, state_file: &Path, preset: &Preset) -> Result<()
     // Khớp với bo góc 33px của Control Center trong extension/stylesheet.css.
     store.write(&format!("{BMS}popup/quick-settings-corner-radius"), "33")?;
     store.write(FONT_WEIGHT_KEY, &preset.font_weight.to_string())?;
+
+    // Nút cửa sổ bên trái, đủ ba nút: theme vẽ chúng thành đèn giao thông.
+    store.write(BUTTON_LAYOUT_KEY, "'close,minimize,maximize:'")?;
+    // Dock không tự vẽ nền, để kính của Blur my Shell hiện ra.
+    store.write(&format!("{DOCK}transparency-mode"), "'FIXED'")?;
+    store.write(&format!("{DOCK}background-opacity"), "0.0")?;
     Ok(())
 }
 
@@ -220,7 +237,7 @@ mod tests {
         for uuid in EXT_UUIDS {
             s.installed.borrow_mut().insert(uuid.to_string());
         }
-        s.write("/org/gnome/desktop/interface/color-scheme", "'prefer-dark'").unwrap();
+        s.dark.set(true);
         s.write("/org/gnome/desktop/interface/gtk-theme", "'Adwaita'").unwrap();
         s.write(ENABLED_KEY, "['other@x']").unwrap();
         s.write(&format!("{BMS}panel/blur"), "false").unwrap();
@@ -329,9 +346,33 @@ mod tests {
         assert_eq!(s.read("/org/gnome/desktop/interface/icon-theme").unwrap().as_deref(), Some("'MacTahoe'"));
 
         let (s, (_t, file)) = (ready_store(), state());
-        s.write("/org/gnome/desktop/interface/color-scheme", "'default'").unwrap();
+        s.dark.set(false);
         apply(&s, &file, &Preset::defaults()).unwrap();
         assert_eq!(s.read(SHELL_THEME_KEY).unwrap().as_deref(), Some("'MacTahoe-Light-solid'"));
+    }
+
+    #[test]
+    fn apply_picks_dark_when_dark_is_only_the_distro_default() {
+        // CachyOS đặt prefer-dark làm mặc định: khoá không có trong dconf của người dùng.
+        let (s, (_t, file)) = (ready_store(), state());
+        assert_eq!(s.read("/org/gnome/desktop/interface/color-scheme").unwrap(), None);
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        assert_eq!(s.read(SHELL_THEME_KEY).unwrap().as_deref(), Some("'MacTahoe-Dark-solid'"));
+        assert_eq!(theme_name(&s), "MacTahoe-Dark-solid");
+    }
+
+    #[test]
+    fn apply_sets_window_buttons_and_clear_dock_and_revert_restores() {
+        let (s, (_t, file)) = (ready_store(), state());
+        s.write(BUTTON_LAYOUT_KEY, "'appmenu:close'").unwrap();
+        let before = snapshot_of(&s);
+        apply(&s, &file, &Preset::defaults()).unwrap();
+        assert_eq!(s.read(BUTTON_LAYOUT_KEY).unwrap().as_deref(), Some("'close,minimize,maximize:'"));
+        let dock = |k: &str| s.read(&format!("/org/gnome/shell/extensions/dash-to-dock/{k}")).unwrap();
+        assert_eq!(dock("transparency-mode").as_deref(), Some("'FIXED'"));
+        assert_eq!(dock("background-opacity").as_deref(), Some("0.0"));
+        revert(&s, &file).unwrap();
+        assert_eq!(snapshot_of(&s), before);
     }
 
     #[test]

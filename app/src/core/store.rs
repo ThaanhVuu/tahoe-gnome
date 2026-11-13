@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Nơi lưu cấu hình: dconf thật, hoặc bản giả trong bộ nhớ cho test.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 use std::path::PathBuf;
@@ -46,6 +46,9 @@ pub trait Store {
     /// Xoá `dir` rồi nạp lại từ `dump`.
     fn load(&self, dir: &str, dump: &str) -> Result<(), StoreError>;
     fn extension_installed(&self, uuid: &str) -> bool;
+    /// Hệ thống đang ở chế độ tối. Phải tính cả giá trị mặc định của bản phân phối,
+    /// nên không đọc thẳng dconf được (dconf chỉ có giá trị người dùng tự đặt).
+    fn prefers_dark(&self) -> bool;
 
     fn enabled_extensions(&self) -> Result<Vec<String>, StoreError> {
         parse_list(ENABLED_KEY, self.read(ENABLED_KEY)?)
@@ -84,6 +87,7 @@ pub trait Store {
 pub struct FakeStore {
     pub values: RefCell<BTreeMap<String, String>>,
     pub installed: RefCell<BTreeSet<String>>,
+    pub dark: Cell<bool>,
     /// Mỗi lần ghi/xoá thêm một dòng, để test kiểm thứ tự thao tác.
     pub log: RefCell<Vec<String>>,
 }
@@ -128,6 +132,10 @@ impl Store for FakeStore {
 
     fn extension_installed(&self, uuid: &str) -> bool {
         self.installed.borrow().contains(uuid)
+    }
+
+    fn prefers_dark(&self) -> bool {
+        self.dark.get()
     }
 }
 
@@ -184,6 +192,13 @@ impl Store for DconfStore {
         [PathBuf::from("/usr/share/gnome-shell/extensions"), home.join(".local/share/gnome-shell/extensions")]
             .iter()
             .any(|dir| dir.join(uuid).join("metadata.json").is_file())
+    }
+
+    fn prefers_dark(&self) -> bool {
+        Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "color-scheme"])
+            .output()
+            .is_ok_and(|out| String::from_utf8_lossy(&out.stdout).contains("prefer-dark"))
     }
 }
 

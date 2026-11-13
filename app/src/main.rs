@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 use clap::Parser;
 use tahoe_glass::cli::{self, Cli};
-use tahoe_glass::core::{apply, preset::PresetDirs, store::DconfStore};
+use tahoe_glass::core::{apply, gtk4::Gtk4Paths, preset::PresetDirs, store::DconfStore};
 
 fn main() {
     let args = Cli::parse();
@@ -13,6 +13,7 @@ fn main() {
         &DconfStore,
         &PresetDirs::system(),
         &apply::default_state_file(),
+        &Gtk4Paths::system(),
         &mut std::io::stdout(),
         &mut std::io::stderr(),
     );

@@ -9,6 +9,7 @@ use gtk::{gio, glib};
 
 use crate::cli::WEIGHT_NAMES;
 use crate::core::apply::{self, FONT_WEIGHT_KEY};
+use crate::core::gtk4::{self, Gtk4Paths};
 use crate::core::params::{Effect, ParamSpec, Target, PARAMS};
 use crate::core::preset::{self, PresetDirs};
 use crate::core::store::{DconfStore, Store};
@@ -170,6 +171,7 @@ impl Ui {
     fn enable(&self, name: &str) {
         let Some(preset) = self.report(preset::load(&self.dirs, name)) else { return };
         if self.report(apply::apply(&self.store, &apply::default_state_file(), &preset)).is_some() {
+            self.report(gtk4::link(&Gtk4Paths::system(), apply::theme_name(&self.store)));
             self.toast("Đã bật giao diện. Đăng xuất rồi đăng nhập lại nếu extension vừa được bật lần đầu.");
         }
         self.refresh();
@@ -189,6 +191,7 @@ impl Ui {
 
     fn revert(&self) {
         if self.report(apply::revert(&self.store, &apply::default_state_file())).is_some() {
+            self.report(gtk4::unlink(&Gtk4Paths::system()));
             self.toast("Đã hoàn tác về trạng thái trước khi áp dụng.");
         }
         self.refresh();

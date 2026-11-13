@@ -7,6 +7,7 @@ use std::path::Path;
 use clap::{Parser, Subcommand};
 
 use crate::core::apply::{self, FONT_WEIGHT_KEY};
+use crate::core::gtk4::{self, Gtk4Paths};
 use crate::core::params::{check, parse_target, Effect, ParamError, Target, PARAMS};
 use crate::core::preset::{self, PresetDirs};
 use crate::core::store::Store;
@@ -30,7 +31,7 @@ pub enum Command {
     Revert,
     /// In mọi tham số đang dùng
     Show,
-    /// Đặt một tham số: set <glass|bar> <tham_số> <giá_trị>
+    /// Đặt một tham số: set <glass|bar|all> <tham_số> <giá_trị>
     Set {
         target: String,
         param: String,
@@ -123,19 +124,27 @@ fn show(store: &dyn Store, out: &mut dyn Write) -> Outcome {
 }
 
 fn set(store: &dyn Store, target: &str, param: &str, value: &str, out: &mut dyn Write) -> Outcome {
-    let t = parse_target(target)?;
+    // "all" là cả hai vùng: popup lẫn bar và dock.
+    let targets = if target == "all" { Target::ALL.to_vec() } else { vec![parse_target(target)?] };
     // Kiểm tên và giá trị trước khi đọc hay ghi bất cứ thứ gì.
     let color = if param == "tint_color" { Some(parse_color(value)?) } else { None };
     let number = if color.is_none() { Some(check(param, parse_number(value)?)?) } else { None };
 
-    let mut values = apply::read_values(store, t)?;
-    match (color, number) {
-        (Some(c), _) => values.tint_color = c,
-        (_, Some(n)) => values.set(param, n)?,
-        _ => unreachable!("một trong hai luôn có"),
+    let mut changed = Vec::new();
+    for t in &targets {
+        let mut values = apply::read_values(store, *t)?;
+        match (color, number) {
+            (Some(c), _) => values.tint_color = c,
+            (_, Some(n)) => values.set(param, n)?,
+            _ => unreachable!("một trong hai luôn có"),
+        }
+        changed.push((*t, values));
     }
-    apply::write_values(store, t, &values)?;
-    writeln!(out, "đã đặt {} {param} = {value}", t.name())?;
+    for (t, values) in &changed {
+        apply::write_values(store, *t, values)?;
+    }
+    let names: Vec<&str> = targets.iter().map(|t| t.name()).collect();
+    writeln!(out, "đã đặt {} {param} = {value}", names.join("+"))?;
     Ok(())
 }
 
@@ -144,16 +153,29 @@ fn execute(
     store: &dyn Store,
     dirs: &PresetDirs,
     state_file: &Path,
+    gtk4: &Gtk4Paths,
     out: &mut dyn Write,
 ) -> Outcome {
     match command {
         Command::Apply { preset: name } => {
             let preset = preset::load(dirs, &name)?;
             apply::apply(store, state_file, &preset)?;
+            // App GTK4/libadwaita chỉ nhận theme (và nút đèn giao thông) qua ~/.config/gtk-4.0.
+            match gtk4::link(gtk4, apply::theme_name(store)) {
+                Ok(skipped) if !skipped.is_empty() => writeln!(
+                    out,
+                    "Giữ nguyên file của bạn trong {}: {}. App GTK4 sẽ không đổi theme đầy đủ.",
+                    gtk4.config.display(),
+                    skipped.join(", ")
+                )?,
+                Ok(_) => {}
+                Err(e) => writeln!(out, "Không đặt được theme cho app GTK4: {e}")?,
+            }
             writeln!(out, "Đã áp dụng preset '{name}'. Đăng xuất rồi đăng nhập lại nếu extension vừa được bật lần đầu.")?;
         }
         Command::Revert => {
             apply::revert(store, state_file)?;
+            gtk4::unlink(gtk4)?;
             writeln!(out, "Đã hoàn tác về trạng thái trước khi áp dụng.")?;
         }
         Command::Show => show(store, out)?,
@@ -198,10 +220,11 @@ pub fn run(
     store: &dyn Store,
     dirs: &PresetDirs,
     state_file: &Path,
+    gtk4: &Gtk4Paths,
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    match execute(command, store, dirs, state_file, out) {
+    match execute(command, store, dirs, state_file, gtk4, out) {
         Ok(()) => 0,
         Err(e) => {
             let _ = writeln!(err, "Lỗi: {e}");

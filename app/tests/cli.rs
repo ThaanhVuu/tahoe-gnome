@@ -2,6 +2,7 @@
 use clap::Parser;
 use tahoe_glass::cli::{run, Cli};
 use tahoe_glass::core::apply::{EXT_UUIDS, FONT_WEIGHT_KEY, USER_EXT_OFF_KEY};
+use tahoe_glass::core::gtk4::Gtk4Paths;
 use tahoe_glass::core::preset::PresetDirs;
 use tahoe_glass::core::store::{FakeStore, Store};
 
@@ -9,6 +10,7 @@ struct Env {
     store: FakeStore,
     dirs: PresetDirs,
     state: std::path::PathBuf,
+    gtk4: Gtk4Paths,
     _tmp: tempfile::TempDir,
 }
 
@@ -20,7 +22,16 @@ fn env() -> Env {
     }
     let builtin = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../data/presets");
     let dirs = PresetDirs { builtin, user: tmp.path().join("presets") };
-    Env { store, dirs, state: tmp.path().join("before.json"), _tmp: tmp }
+    store.dark.set(true);
+    let themes = tmp.path().join("themes");
+    for theme in ["MacTahoe-Dark-solid", "MacTahoe-Light-solid"] {
+        let d = themes.join(theme).join("gtk-4.0");
+        std::fs::create_dir_all(d.join("assets")).unwrap();
+        std::fs::write(d.join("gtk.css"), theme).unwrap();
+        std::fs::write(d.join("gtk-dark.css"), theme).unwrap();
+    }
+    let gtk4 = Gtk4Paths { themes_root: themes, config: tmp.path().join("gtk-4.0") };
+    Env { store, dirs, state: tmp.path().join("before.json"), gtk4, _tmp: tmp }
 }
 
 /// Chạy một lệnh, trả (mã thoát, stdout, stderr).
@@ -29,7 +40,7 @@ fn tg(e: &Env, args: &[&str]) -> (i32, String, String) {
     argv.extend_from_slice(args);
     let cli = Cli::try_parse_from(argv).expect("arguments parse");
     let (mut out, mut err) = (Vec::new(), Vec::new());
-    let code = run(cli.command.expect("a subcommand"), &e.store, &e.dirs, &e.state, &mut out, &mut err);
+    let code = run(cli.command.expect("a subcommand"), &e.store, &e.dirs, &e.state, &e.gtk4, &mut out, &mut err);
     (code, String::from_utf8(out).unwrap(), String::from_utf8(err).unwrap())
 }
 
@@ -108,7 +119,7 @@ fn set_decimal_comma_exits_1() {
 #[test]
 fn set_bad_target_exits_1() {
     let e = applied();
-    assert_eq!(tg(&e, &["set", "all", "strength", "1"]).0, 1);
+    assert_eq!(tg(&e, &["set", "dock", "strength", "1"]).0, 1);
 }
 
 #[test]
@@ -219,4 +230,36 @@ fn revert_after_apply_exits_0_and_show_fails_again() {
     let e = applied();
     assert_eq!(tg(&e, &["revert"]).0, 0);
     assert_eq!(tg(&e, &["show"]).0, 1);
+}
+
+#[test]
+fn set_all_writes_both_targets() {
+    let e = applied();
+    assert_eq!(tg(&e, &["set", "all", "gloss", "0.33"]).0, 0);
+    let (_, out, _) = tg(&e, &["show"]);
+    assert!(line_for(&out, "[glass]", "gloss").contains("0.33"));
+    assert!(line_for(&out, "[bar]", "gloss").contains("0.33"));
+    assert_eq!(tg(&e, &["set", "all", "tint_color", "(0.2, 0.2, 0.2, 1)"]).0, 0);
+    let (_, out, _) = tg(&e, &["show"]);
+    assert!(line_for(&out, "[bar]", "tint_color").contains("0.2"));
+    assert_eq!(tg(&e, &["set", "all", "strength", "5"]).0, 1);
+}
+
+#[test]
+fn apply_links_gtk4_theme_and_revert_unlinks() {
+    let e = applied();
+    assert_eq!(std::fs::read_to_string(e.gtk4.config.join("gtk.css")).unwrap(), "MacTahoe-Dark-solid");
+    assert_eq!(tg(&e, &["revert"]).0, 0);
+    assert!(!e.gtk4.config.join("gtk.css").exists());
+}
+
+#[test]
+fn apply_reports_skipped_gtk4_files_but_succeeds() {
+    let e = env();
+    std::fs::create_dir_all(&e.gtk4.config).unwrap();
+    std::fs::write(e.gtk4.config.join("gtk.css"), "mine").unwrap();
+    let (code, out, _) = tg(&e, &["apply"]);
+    assert_eq!(code, 0);
+    assert!(out.contains("gtk.css"), "{out}");
+    assert_eq!(std::fs::read_to_string(e.gtk4.config.join("gtk.css")).unwrap(), "mine");
 }
